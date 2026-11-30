@@ -387,7 +387,7 @@ class StudyManifest:
         options = self._study_config.get("advanced_options", {})
         return options.get("dedicated_schema")
 
-    def get_data_dictionary(self) -> list[dict] | None:
+    def get_data_dictionary(self) -> dict | None:
         """Reads the contents of the data dictionary in the manifest
 
         :returns: A list of dictionaries, or None if not found

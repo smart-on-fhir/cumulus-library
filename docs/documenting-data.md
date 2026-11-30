@@ -43,7 +43,7 @@ Cumulus supports seven kinds of fields for describing items in a data dictionary
 
 Order of the columns does not matter. All columns other than name are optional.
 
-To use a data dictionary, just add the following line to your study's manifest, in the top section
+To use a data dictionary, add the following line to your study's manifest, in the top section
 before any of the nested elements:
 
 ```toml
@@ -63,7 +63,7 @@ system,"System","Coding system",,"string",
 code,,"A Coding value with a table-specific description",,,"study__count_observation"
 ```
 
-Note that JSON/TOML definitions can just leave out entries on overrides.
+Note that JSON/TOML definitions can leave out entries on overrides.
 
 JSON:
 ```json
