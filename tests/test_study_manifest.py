@@ -537,6 +537,12 @@ def test_export_list(stages, stage, expected, raises, tmp_path):
             ),
         ),
         (
+            ("display,description,details,type,table\na,b,c,string,e"),
+            "csv",
+            None,
+            pytest.raises(errors.StudyManifestParsingError, match="missing required column 'name'"),
+        ),
+        (
             ("name,display\n,foo"),
             "csv",
             None,

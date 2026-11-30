@@ -206,6 +206,10 @@ class StudyManifest:
                     f"Data dictionary column {header} is invalid:\n"
                     f"Allowed headers {', '.join(c for c in DATA_DICT_CSV_COLS)}"
                 )
+        if "name" not in headers:
+            raise errors.StudyManifestParsingError(
+                "Data dictionary is missing required column 'name'."
+            )
 
         data_dict = {}
         # We're going to construct a dictionary structure from each csv row.
@@ -273,10 +277,6 @@ class StudyManifest:
                         f"{dict_file} is not a supported format. Expected formats: csv,json,toml"
                     )
         except msgspec.ValidationError as e:
-            if "required field `name`" in str(e):
-                raise errors.StudyManifestParsingError(
-                    f"Missing required field 'name' in {dict_file}."
-                )
             raise errors.StudyManifestParsingError(
                 f"Found unexpected field '{str(e).split('`')[1]}' in {dict_file}."
             )
