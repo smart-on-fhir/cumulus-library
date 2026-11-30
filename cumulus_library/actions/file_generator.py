@@ -43,6 +43,26 @@ def run_generate_sql(
         )
 
 
+def _parse_data_dict(
+    manifest: study_manifest.StudyManifest, data: dict
+) -> (list[dict], list[dict]):
+    definitions = []
+    def_overrides = []
+    for column, labels in data.items():
+        entry = {"name": column}
+        for dict_col in ["display", "description", "details", "type"]:
+            if value := labels.get(dict_col):
+                entry[dict_col] = value
+        definitions.append(entry)
+        if overrides := labels.get("overrides"):
+            for table, labels in overrides.items():
+                entry = {"name": column, "table": f"{manifest.get_formatted_study_prefix()}{table}"}
+                for k, v in labels.items():
+                    entry[k] = v
+                def_overrides.append(entry)
+    return definitions, def_overrides
+
+
 def run_generate_markdown(
     config: base_utils.StudyConfig,
     manifest: study_manifest.StudyManifest,
@@ -69,8 +89,14 @@ def run_generate_markdown(
 
     data_dictionary = manifest.get_data_dictionary()
     if data_dictionary is not None:
-        data_dict_df = pandas.DataFrame(data_dictionary)
-        study_df = study_df.merge(data_dict_df, how="left", left_on=["Column"], right_on=["name"])
+        definitions, overrides = _parse_data_dict(manifest, data_dictionary)
+        def_df = pandas.DataFrame(definitions)
+        study_df = study_df.merge(def_df, how="left", left_on=["Column"], right_on=["name"])
+        for override in overrides:
+            mask = (study_df["Table"] == override["table"]) & (study_df["name"] == override["name"])
+            for col in ["display", "description", "details"]:
+                if override.get(col):
+                    study_df[col] = study_df[col].mask(mask, override[col])
         study_df.drop(columns=["name", "type"], inplace=True, errors="ignore")
         for col in ["display", "description", "details"]:
             if col not in study_df.columns:

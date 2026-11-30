@@ -63,12 +63,20 @@ def test_generate_md(mock_db_config, tmp_path):
     "data_dictionary,expected_output",
     [
         (
-            "name,display,description,details,type\ntest,Test,A test column,,integer",
+            ("name,display,description,details,type,table\ntest,Test,A test column,,integer,"),
             ["test", "INTEGER", "Test", "A test column", ""],
         ),
         (
-            "name,description,details,type\ntest,A test column,,integer",
+            ("name,description,details,type,table\ntest,A test column,,integer,"),
             ["test", "INTEGER", "A test column", "", ""],
+        ),
+        (
+            (
+                "name,display,description,details,type,table\n"
+                "test,Test,A test column,,integer,\n"
+                "test,Override,A test column,,integer,count_table"
+            ),
+            ["test", "INTEGER", "Override", "A test column", ""],
         ),
     ],
 )
