@@ -26,7 +26,7 @@ the following permissions:
 - S3 CRUD access to your ETL bucket (along with any secrets/kms keys)
 
 A 
-[sample IAM policy](https://github.com/smart-on-fhir/cumulus-library/blob/main/docs//sample-iam-policy.json) 
+[sample IAM policy](https://github.com/smart-on-fhir/cumulus-library/blob/main/docs/sample-iam-policy.json) 
 for this use case is available as
 a starting point.
 

@@ -1,5 +1,5 @@
 ---
-title: Clinical study API reference
+title: Package API reference
 parent: Library
 nav_order: 12
 # audience: Clinical researchers/engineers trying to create a study
@@ -27,8 +27,8 @@ that query against a database.
 
 A BaseTableBuilder has two class variables:
 
-**`queries`**: A list to append queries to.
-**`display`**: Text displayed while the builder is running in the CLI
+- **`queries`**: A list to append queries to.
+- **`display`**: Text displayed while the builder is running in the CLI
 
 A `StudyManifest` is available if, for some reason, you'd like to access study
 information at setup. For most clinical use cases, you can safely ignore this.
@@ -136,15 +136,16 @@ action.
 
 The following fields are relevant to clinical studies. The rest can be ignored, as
 they are primarily intended for query execution:
-**db**: an interface to the database in question. `DatabaseBackend` is beyond the scope
-of this document, but if you need to inspect a database to dynamically change a query,
-`db.cursor()` will return a python 
-[PEP-249](https://peps.python.org/pep-0249/) 
-compatible database cursor you can pass queries to.
-**schema** The name of the database schema being connected to.
-**options** This is a dictionary of custom options that can be passed at the CLI. If
-you need to allow user-determined behavior for your study, this is where they would
-be accessed.
+
+- **db**: an interface to the database in question. `DatabaseBackend` is beyond the scope
+  of this document, but if you need to inspect a database to dynamically change a query,
+  `db.cursor()` will return a python 
+  [PEP-249](https://peps.python.org/pep-0249/) 
+  compatible database cursor you can pass queries to.
+- **schema**: The name of the database schema being connected to.
+- **options**: This is a dictionary of custom options that can be passed at the CLI. If
+  you need to allow user-determined behavior for your study, this is where they would
+  be accessed.
 
 ## StudyManifest
 *study_path: pathlib.Path | None = None, data_path: pathlib.Path | None = None, \*, options: dict[str, str] | None = None*

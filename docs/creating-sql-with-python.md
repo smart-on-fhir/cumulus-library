@@ -61,10 +61,10 @@ that all the above use cases leverage. At a high level, here's what it provides:
 
 - A `prepare_queries` function, which is where you put your custom logic. It
 should create an array of queries in `self.queries`. The CLI will pass in a 
-[StudyConfig object](api.md#StudyConfig)
-, containing information about arguments passed to the CLI, and a
-[StudyManifest](api.md#StudyManifest)
-, which contains the information you provided in the study's `manifest.toml`.
+[StudyConfig object](api.md#studyconfig),
+containing information about arguments passed to the CLI, and a
+[StudyManifest](api.md#studymanifest),
+which contains the information you provided in the study's `manifest.toml`.
 - An `execute_queries` function, which will run `prepare_queries` and then apply
 those queries to the database. You shouldn't need to touch this function -
 just be aware this is how your queries actually get run.
