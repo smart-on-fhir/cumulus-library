@@ -132,8 +132,7 @@ reject_by_regex = ["default", "regex"]
 
 ### Result Table Names
 
-NLP results are named the same way that [Cumulus ETL](https://docs.smarthealthit.org/cumulus/etl/)
-names the NLP tables it creates, so that all NLP results in your database look alike:
+NLP results follow the following naming convention:
 
 `{study_prefix}__nlp_{table_name}_{model}`
 
