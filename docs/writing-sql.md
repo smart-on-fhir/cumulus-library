@@ -25,8 +25,8 @@ We use
 for our unit tests, and it could be used as a datastore locally if desired. If there
 is a difference between DuckDb and Athena/Trino, we patch DuckDB with a
 [user defined function](https://duckdb.org/docs/api/python/function.html).
-You can see some examples of this in the
-[DuckDB DatabaseBackend](https://github.com/smart-on-fhir/cumulus-library/blob/main/cumulus_library/databases/duckdb.py#L37).
+You can see some examples of this in the `connect` method of the
+[DuckDB DatabaseBackend](https://github.com/smart-on-fhir/cumulus-library/blob/main/cumulus_library/databases/duckdb.py).
 Hopefully you will not have to do this. If you do, we are probably interested
 in supporting it, so please reach out and let us know.
 
@@ -63,7 +63,7 @@ headaches if someone else tries to run your study, since they may have different
 So - if you're going deep into the data model, you may want to check `information_schema.columns`
 for the field in question, and verify that the field actually exists, before doing any
 additional query. This also means that generally for raw FHIR traversal, you should use the
-[TableBuilder pattern](https://docs.smarthealthit.org/cumulus/library/creating-sql-with-python.html#working-with-tablebuilders)
+[TableBuilder pattern](creating-sql-with-python.md#working-with-tablebuilders)
 so you have access to boolean logic.
 
 There is good 
@@ -151,8 +151,9 @@ will enable most of the basic functionality you'll need to conditionally render 
 We have a collection of 
 [generic templates](https://github.com/smart-on-fhir/cumulus-library/tree/main/cumulus_library/template_sql)
 that cover some basic use cases, and several studies have custom jinja templates as well. The
-[base template function](https://github.com/smart-on-fhir/cumulus-library/blob/main/cumulus_library/template_sql/base_templates.py#L20)
-handles the loading and populating of these tables at run time (and base_template.py
+`get_template` function in
+[base_templates.py](https://github.com/smart-on-fhir/cumulus-library/blob/main/cumulus_library/template_sql/base_templates.py)
+handles the loading and populating of these tables at run time (and base_templates.py
 contains a bunch of convenience functions that demonstrate the proper way to invoke it),
 so you shouldn't need to worry about the lower level jinja infrastructure if you reuse
 this entry point.

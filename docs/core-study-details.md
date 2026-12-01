@@ -257,6 +257,7 @@ vital signs) instead.
 
 
 ### core__count_encounter_service_month
+
 |       Column      | Type  |Description|
 |-------------------|-------|-----------|
 |cnt                |bigint |Count      |

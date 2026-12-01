@@ -26,20 +26,21 @@ is useful on its own when describing fields found from a data set, but becomes c
 at values you've derived, like a computable phenotype.
 
 Cumulus supports seven kinds of fields for describing items in a data dictionary:
-    - `name` : (explicit for csvs, implicit dictionary keys for json/toml) The name of the column
-      in your tables (required)
-    - `display` : A user-friendly display name
-    - `description` : A brief description of what the field is meant to represent
-    - `details` : A longer description of the field, appropriate for things like describing 
-      custom values
-    - `type`: The format of the data, for use in the dashboard. One of: string, integer, float,
-      boolean, day, week, month, year
-    - `table` : csv only. A specific table to override a default column value with. If not
-      provided, it will apply to all matching columns. Blank values inherit values from the
-      study-wide row defintiion
-    - `overrides`: json/toml only. A dictionary of tables (without the study prefix) to override
-      default column data with. Supports display, description, details, and type. Blank/undefined
-      values inherit from the parent definition
+
+- `name` : (explicit for csvs, implicit dictionary keys for json/toml) The name of the column
+  in your tables (required)
+- `display` : A user-friendly display name
+- `description` : A brief description of what the field is meant to represent
+- `details` : A longer description of the field, appropriate for things like describing 
+  custom values
+- `type`: The format of the data, for use in the dashboard. One of: string, integer, float,
+  boolean, day, week, month, year
+- `table` : csv only. A specific table to override a default column value with. If not
+  provided, it will apply to all matching columns. Blank values inherit values from the
+  study-wide row defintiion
+- `overrides`: json/toml only. A dictionary of tables (without the study prefix) to override
+  default column data with. Supports display, description, details, and type. Blank/undefined
+  values inherit from the parent definition
 
 Order of the columns does not matter. All columns other than name are optional.
 

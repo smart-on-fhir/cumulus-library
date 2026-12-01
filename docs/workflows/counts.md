@@ -204,6 +204,7 @@ Assuming no `secondary_table` is defined:
     - Counts patients by encounter class
   - `primrary_id` set to "serviceprovider_ref", no secondary
     - Counts service providers by the types of encounters they participated in
+
 Assuming `secondary_table` is "count__condition", and `secondary_cols` is ["code"]
   - `primary_id` not set
     - Counts patients by encounter class and condition code (a patient will be counted

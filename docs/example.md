@@ -988,12 +988,12 @@ at from here.
   for creating valuesets, either directly from
   [UMLS](https://www.nlm.nih.gov/research/umls/index.html)
   (which requires an API key), or from a hand curated list of keywords run against the
-  [Cumulus UMLS study](github.com/smart-on-fhir/cumulus-library-umls)
+  [Cumulus UMLS study](https://github.com/smart-on-fhir/cumulus-library-umls)
   (which uses the same API key).
 - We skipped over NLP, but that's a core feature of cumulus. You can read about that process in our
-  [Example NLP Workflow](docs.smarthealthit.org/cumulus/nlp/example.html)
+  [Example NLP Workflow](https://docs.smarthealthit.org/cumulus/nlp/example.html)
 - There's a comprehensive 
-  [study configuration guide](study_configuration.md)
+  [study configuration guide](study-configuration.md)
   that exhaustively covers all the configuration options in the manifest
 - If you have any questions, or would like any clarifications/additions to this guide, you can reach
   us on our
