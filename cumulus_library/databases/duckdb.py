@@ -74,6 +74,7 @@ class DuckDatabaseBackend(base.DatabaseBackend):
             None,
             duckdb.sqltypes.VARCHAR,
         )
+        self.connection.execute("CREATE TEMP MACRO cardinality(items) AS len(items)")
         self.connection.create_function(
             # DuckDB's version is regexp_matches.
             "regexp_like",
