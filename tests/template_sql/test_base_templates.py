@@ -9,6 +9,25 @@ from cumulus_library import db_config, errors
 from cumulus_library.template_sql import base_templates, sql_utils
 
 
+@pytest.mark.parametrize(
+    "db_type,expected",
+    [
+        ("athena", "cardinality(items); transform(items, x -> x + 1)"),
+        ("duckdb", "len(items); list_transform(items, x -> x + 1)"),
+    ],
+)
+def test_array_syntax_macros(tmp_path, monkeypatch, db_type, expected):
+    template = tmp_path / "array_macros.sql.jinja"
+    template.write_text(
+        "{% import 'syntax.sql.jinja' as syntax %}"
+        "{{ syntax.cardinality('items') }}; "
+        "{{ syntax.transform('items', 'x -> x + 1') }}"
+    )
+    monkeypatch.setattr(db_config, "db_type", db_type)
+
+    assert base_templates.get_template("array_macros", path=tmp_path) == expected
+
+
 def test_alias_table():
     expected = """CREATE OR REPLACE VIEW target
 AS SELECT * FROM source;"""
