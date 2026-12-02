@@ -22,7 +22,7 @@ jobs:
         python-version: ["3.11","3.12","3.13", "3.14"]
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up Python 
         uses: actions/setup-python@v6
@@ -42,7 +42,7 @@ jobs:
           coverage report -m --skip-covered
       - name: Generate coverage report
         if: ${{ github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name  == 'smart-on-fhir/cumulus-library' }}
-        uses: orgoro/coverage@v3.3
+        uses: orgoro/coverage@v3.3.1
         with:
             coverageFile: coverage.xml
             token: ${{ secrets.GITHUB_TOKEN }}
@@ -58,9 +58,9 @@ jobs:
   lint:
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python 
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install linters
@@ -83,9 +83,9 @@ jobs:
       id-token: write # This is required for requesting the JWT
     if: ${{ github.event.pull_request.head.repo.full_name  == 'smart-on-fhir/cumulus-library' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python 
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install dependencies
