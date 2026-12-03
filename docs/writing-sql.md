@@ -23,9 +23,10 @@ is particularly useful.
 We use
 [DuckDB](https://duckdb.org/)
 for our unit tests, and it could be used as a datastore locally if desired. If there
-is a difference between DuckDb and Athena/Trino, we patch DuckDB with a
-[user defined function](https://duckdb.org/docs/api/python/function.html).
-You can see some examples of this in the `connect` method of the
+is a difference between DuckDB and Athena/Trino, we may patch DuckDB with a
+[user defined function](https://duckdb.org/docs/api/python/function.html) or use
+a [Jinja compatibility macro](#jinja-templating). You can see examples of user
+defined functions in the `connect` method of the
 [DuckDB DatabaseBackend](https://github.com/smart-on-fhir/cumulus-library/blob/main/cumulus_library/databases/duckdb.py).
 Hopefully you will not have to do this. If you do, we are probably interested
 in supporting it, so please reach out and let us know.
@@ -79,6 +80,9 @@ does exactly what you'd think - provides the contents of a list in alpha sorted 
 lets you convert arrays into a string, joined by the delimiter of your choice
 - [array_agg](https://docs.aws.amazon.com/athena/latest/ug/arrays-and-aggregation.html)
 lets you concatenate together arrays. This can be very slow, so use with caution
+
+For array length and transformation in templates that run on both Athena and DuckDB,
+use the [compatibility macros](#jinja-templating).
 
 ## Cubes
 
