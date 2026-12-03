@@ -83,7 +83,8 @@ user_prompt = ""
 # for the expected response from the LLM. If the LLM's response cannot be parsed into this format,
 # it will be ignored. This schema also helps defines the resulting table schema.
 # Often, studies will use a bit of Python code to generate this file from some Pydantic models.
-# See the example_nlp study or other studies for comparison.
+# The library can generate it for you, and check that it's current: see the NLP tables docs
+# ("Generating schema and summary files from your models") and the example_nlp study.
 response_schema = "schema.json"
 
 # `select_by_word` allows you to define words that will cause notes to be included for NLP

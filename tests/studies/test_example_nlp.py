@@ -6,8 +6,15 @@ import duckdb
 import pytest
 
 from cumulus_library import cli
+from cumulus_library.builders import nlp
+from cumulus_library.studies.example_nlp import generate_schemas
 from tests import nlp_utils
 from tests.conftest import duckdb_args
+
+
+def test_schemas_are_current():
+    """The checked-in JSON schemas match the models in generate_schemas.py"""
+    assert nlp.stale_artifacts(schema_map=generate_schemas.SCHEMA_MAP) == []
 
 
 @pytest.mark.xdist_group(name="nlp_builder")
