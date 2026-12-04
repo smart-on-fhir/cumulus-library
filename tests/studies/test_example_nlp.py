@@ -1,5 +1,6 @@
 """Tests for example_nlp"""
 
+import runpy
 from unittest import mock
 
 import duckdb
@@ -15,6 +16,25 @@ from tests.conftest import duckdb_args
 def test_schemas_are_current():
     """The checked-in JSON schemas match the models in generate_schemas.py"""
     assert nlp.stale_artifacts(schema_map=generate_schemas.SCHEMA_MAP) == []
+
+
+def test_generate_schemas_script(tmp_path):
+    """Running generate_schemas.py as a script writes the checked-in schemas"""
+    real_write = nlp.write_artifacts
+    written = {}
+
+    def write_to_tmp(*, schema_map):
+        # Redirect each file into tmp_path, so the test never writes into the package
+        redirected = {tmp_path / path.name: model for path, model in schema_map.items()}
+        written.update({tmp_path / path.name: path for path in schema_map})
+        return real_write(schema_map=redirected)
+
+    with mock.patch.object(nlp, "write_artifacts", side_effect=write_to_tmp):
+        runpy.run_module(generate_schemas.__name__, run_name="__main__")
+
+    assert sorted(p.name for p in written) == ["age.json", "race.json"]
+    for tmp_file, checked_in in written.items():
+        assert tmp_file.read_text(encoding="utf8") == checked_in.read_text(encoding="utf8")
 
 
 @pytest.mark.xdist_group(name="nlp_builder")

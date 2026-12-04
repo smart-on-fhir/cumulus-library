@@ -41,7 +41,7 @@ def render_model_summary(model: ModelType, indent: str = SUMMARY_INDENT) -> str:
     expanded in place.
     """
     lines = [f'model = "{model.__name__}"']
-    lines += _class_walk(model, 0, indent)
+    lines += _render_model_fields(model, 0, indent)
     return "\n".join(lines)
 
 
@@ -228,7 +228,7 @@ def _type_to_string(tp: Any, metadata: Any = ()) -> str:
     return rendered
 
 
-def _class_walk(current_cls: ModelType, indent_level: int, indent: str) -> list[str]:
+def _render_model_fields(current_cls: ModelType, indent_level: int, indent: str) -> list[str]:
     """
     Walk a model class and render its fields, recursing into nested models, as a list of lines.
     """
@@ -250,7 +250,7 @@ def _class_walk(current_cls: ModelType, indent_level: int, indent: str) -> list[
                 )
             else:
                 lines.append(f"{current_indent}{name}:")
-            lines += _class_walk(nested_model, indent_level + 1, indent)
+            lines += _render_model_fields(nested_model, indent_level + 1, indent)
             lines += ["", ""]
             continue
 
