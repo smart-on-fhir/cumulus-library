@@ -73,7 +73,7 @@ def test_nested_models_descriptions_and_enums():
         one: Leaf | None = None
         many: list[Leaf]
 
-    assert nlp.render_model_summary(Root, indent="  ").split("\n") == [
+    assert nlp.render_model_summary(Root, indent=2).split("\n") == [
         'model = "Root"',
         "one:",
         "  color = Color (Choice Value)",

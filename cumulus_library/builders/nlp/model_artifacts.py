@@ -1,6 +1,38 @@
 """
-Files a study generates from its Pydantic response models,
-`and a test-friendly check that they're up to date.
+Generates the files a study derives from its Pydantic response models, and checks they're current.
+
+Today, studies generate the following from the study's Pydantic models:
+
+- a JSON schema: the file an NLP workflow's `response_schema` points at (see `render_json_schema`)
+- a model summary: a plain-text outline of the same model for humans, with readable types,
+  numeric bounds, descriptions and enum choices (see `render_model_summary`)
+
+Intended usage: a study declares {file path: model} maps once, calls
+`write_artifacts(schema_map=..., summary_map=...)` from its generate script, and has a test
+assert `stale_artifacts(schema_map=..., summary_map=...) == []`, so CI fails when a model is
+edited without regenerating its files.
+
+For example, this model:
+
+    class Severity(enum.StrEnum):
+        MILD = "MILD"
+        SEVERE = "SEVERE"
+
+    class PainMention(SpanAugmentedMention):
+        score: int | None = pydantic.Field(None, ge=0, le=10, description="Pain score, if stated")
+        severity: Severity
+
+renders to this summary (`has_mention` and `spans` are hidden on span-augmented models for brevity):
+
+    model = "PainMention"
+    score = Optional mention of [Integer number between 0 and 10 (inclusive)]
+        # Pain score, if stated
+    severity = Severity (Choice Value)
+        # Possible Values:
+        #   - MILD
+        #   - SEVERE
+
+See "Generating schema and summary files from your models" in docs/workflows/nlp-tables.md for more.
 """
 
 import enum
@@ -13,9 +45,6 @@ from typing import Any, Union, get_args, get_origin
 import pydantic
 
 from cumulus_library.builders.nlp import pydantic_primitives
-
-# Define the indentation used in model summaries
-SUMMARY_INDENT = "    "
 
 # The fields every span-augmented mention carries. They're bookkeeping for the NLP driver rather
 # than something a reader of the summary needs, so they're left out of it.
@@ -34,14 +63,16 @@ def render_json_schema(model: ModelType) -> str:
     return json.dumps(model.model_json_schema(), indent=2)
 
 
-def render_model_summary(model: ModelType, indent: str = SUMMARY_INDENT) -> str:
+def render_model_summary(model: ModelType, indent: int = 4) -> str:
     """
     A plain-text outline of the model: one line per field with a readable type, followed by
     the field's description and any enum choices as indented comments. Nested models are
     expanded in place.
+
+    `indent` is the number of spaces per nesting level, as in `json.dumps`.
     """
     lines = [f'model = "{model.__name__}"']
-    lines += _render_model_fields(model, 0, indent)
+    lines += _render_model_fields(model, 0, " " * indent)
     return "\n".join(lines)
 
 
@@ -98,32 +129,32 @@ def _render_all(
     return rendered
 
 
-def _is_model_type(tp: Any) -> bool:
+def _is_model_type(candidate: Any) -> bool:
     """
-    True if the type is a subclass of pydantic.BaseModel, else False.
+    True if the candidate is a subclass of pydantic.BaseModel, else False.
     """
-    return isinstance(tp, type) and issubclass(tp, pydantic.BaseModel)
+    return isinstance(candidate, type) and issubclass(candidate, pydantic.BaseModel)
 
 
-def _unwrap_optional(tp: Any) -> tuple[Any, bool]:
+def _unwrap_optional(maybe_optional: Any) -> tuple[Any, bool]:
     """
-    Returns (inner_type, True) for Optional[T] (a union of exactly T and None), else (tp, False)
-    Handles both the typing.Optional and the new UnionType (|) syntax.
+    Returns (inner_type, True) for Optional[T] (a union of exactly T and None), else
+    (maybe_optional, False). Handles both the typing.Optional and the new UnionType (|) syntax.
     """
-    if get_origin(tp) in (Union, UnionType):
-        args = get_args(tp)
+    if get_origin(maybe_optional) in (Union, UnionType):
+        args = get_args(maybe_optional)
         if len(args) == 2 and type(None) in args:
             other = args[0] if args[1] is type(None) else args[1]
             return other, True
-    return tp, False
+    return maybe_optional, False
 
 
-def _extract_model_type(tp: Any) -> tuple[ModelType | None, bool]:
+def _extract_model_type(field_annotation: Any) -> tuple[ModelType | None, bool]:
     """
-    The BaseModel inside an annotation, unwrapping Optional and one level of list.
+    The BaseModel inside a field's annotation, unwrapping Optional and one level of list.
     Returns (model_type, is_list), or (None, False) when the annotation holds no model.
     """
-    base, _ = _unwrap_optional(tp)
+    base, _ = _unwrap_optional(field_annotation)
     if get_origin(base) is list:
         args = get_args(base)
         if args and _is_model_type(args[0]):
@@ -133,12 +164,12 @@ def _extract_model_type(tp: Any) -> tuple[ModelType | None, bool]:
     return None, False
 
 
-def _extract_enum_type(tp: Any) -> type[enum.Enum] | None:
+def _extract_enum_type(field_annotation: Any) -> type[enum.Enum] | None:
     """
-    The Enum inside an annotation, unwrapping Optional. Returns None when the annotation holds
-    no Enum.
+    The Enum inside a field's annotation, unwrapping Optional. Returns None when the annotation
+    holds no Enum.
     """
-    base, _ = _unwrap_optional(tp)
+    base, _ = _unwrap_optional(field_annotation)
     if isinstance(base, type) and issubclass(base, enum.Enum):
         return base
     return None
@@ -196,12 +227,13 @@ def _number_to_string(label: str, metadata: Any) -> str:
     return f"{label} {bounds}" if bounds else label
 
 
-def _type_to_string(tp: Any, metadata: Any = ()) -> str:
+def _type_to_string(type_hint: Any, metadata: Any = ()) -> str:
     """
-    Render a field's type. `metadata` is the field's FieldInfo.metadata, which carries the
-    ge/le/gt/lt bounds that the annotation alone does not express.
+    Render a type hint: a field's annotation, or a list's element type when recursing.
+    `metadata` is the field's FieldInfo.metadata, which carries the ge/le/gt/lt bounds that
+    the annotation alone does not express.
     """
-    base, is_optional = _unwrap_optional(tp)
+    base, is_optional = _unwrap_optional(type_hint)
     if get_origin(base) is list:
         args = get_args(base)
         # Bounds belong to the field, not the element type, so they are deliberately not

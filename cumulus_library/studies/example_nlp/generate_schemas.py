@@ -29,4 +29,4 @@ SCHEMA_MAP = {
 
 
 if __name__ == "__main__":
-    nlp.write_artifacts(schema_map=SCHEMA_MAP)
+    nlp.write_artifacts(schema_map=SCHEMA_MAP)  # pragma: no cover
