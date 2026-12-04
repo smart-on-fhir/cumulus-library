@@ -1,0 +1,79 @@
+model = "IbdTreatmentAnnotations"
+rx_annotations: A (possibly empty) list of RxAnnotation instances, which contain:
+    rx_class:
+        rx_class = RxClass (Choice Value)
+            # IBD medication class for this medication. Choose one: ANTI_TNF: for infliximab/Remicade and biosimilars, adalimumab/Humira and biosimilars, golimumab/Simponi, or certolizumab/Cimzia; ANTI_INTERLEUKIN: for ustekinumab/Stelara and biosimilars such as Starjemza, or risankizumab/Skyrizi; ANTI_INTEGRIN: for vedolizumab/Entyvio or natalizumab/Tysabri; AMINOSALICYLATE: for mesalamine/5-ASA names such as Pentasa, Lialda, Apriso, Asacol, Delzicol, Rowasa, Canasa, sulfasalazine, balsalazide, or olsalazine; CORTICOSTEROID: for prednisone, methylprednisolone/Solu-Medrol, hydrocortisone/Solu-Cortef, or budesonide when used as IBD therapy; IMMUNOMODULATOR: for azathioprine/Imuran, mercaptopurine/6-MP/Purinethol, methotrexate, tacrolimus, or cyclosporine; JAK_INHIBITOR: for tofacitinib/Xeljanz, upadacitinib/Rinvoq, or filgotinib/Jyseleca; NONE_OF_THE_ABOVE: if no IBD medication class can be inferred, the class is unclear, or the medication is outside these classes, such as antibiotics, antiemetics, iron, vaccines, fluids.
+            # Possible Values:
+            #   - ANTI_TNF
+            #   - ANTI_INTERLEUKIN
+            #   - ANTI_INTEGRIN
+            #   - AMINOSALICYLATE
+            #   - CORTICOSTEROID
+            #   - IMMUNOMODULATOR
+            #   - JAK_INHIBITOR
+            #   - NONE_OF_THE_ABOVE
+
+
+    rx_status:
+        rx_status = RxStatus (Choice Value)
+            # Status of this IBD medication. Choose one: INTENDED: planned, ordered, or prescribed but not yet started; CANCELLED: order withdrawn before any doses were administered; ACTIVE: currently prescribed, currently taking, or ongoing; ON_HOLD: temporarily paused, suspended, or interrupted; COMPLETED: finite course finished as intended; STOPPED: permanently discontinued; NONE_OF_THE_ABOVE: status not mentioned, unclear, or not captured by these options.
+            # Possible Values:
+            #   - INTENDED
+            #   - CANCELLED
+            #   - ACTIVE
+            #   - ON_HOLD
+            #   - COMPLETED
+            #   - STOPPED
+            #   - NONE_OF_THE_ABOVE
+
+
+    rx_treatment_phase:
+        rx_treatment_phase = RxTreatmentPhase (Choice Value)
+            # IBD treatment phase for this medication. Choose one: INDUCTION: initial therapy intended to bring active disease into remission; MAINTENANCE: ongoing therapy to sustain remission and prevent relapse; RESCUE: therapy for a severe or treatment-refractory flare; NONE_OF_THE_ABOVE: treatment phase not mentioned, unclear, or not captured by these options.
+            # Possible Values:
+            #   - INDUCTION
+            #   - MAINTENANCE
+            #   - RESCUE
+            #   - NONE_OF_THE_ABOVE
+
+
+    rx_start_date:
+        rx_start_date = Optional mention of [Plaintext string]
+            # Date of the first dose of this medication, in ISO YYYY-MM-DD format (e.g. 2021-01-15). Always emit a full YYYY-MM-DD value. If only month or year precision is supported by the text, use the first possible date consistent with it (January 2021 -> 2021-01-01; 2021 -> 2021-01-01) and record the actual precision in rx_start_date_precision.
+        rx_start_date_precision = Optional mention of [DatePrecision (Choice Value)]
+            # Precision actually supported by the source text for rx_start_date. DAY: day, month, and year were explicitly stated; MONTH: month and year were explicitly stated; YEAR: only year was explicitly stated; Use Null when rx_start_date is null.
+            # Possible Values:
+            #   - DAY
+            #   - MONTH
+            #   - YEAR
+
+
+    rx_response:
+        rx_response = RxResponse (Choice Value)
+            # IBD medication response for this medication. Choose one: RESPONSE_OR_REMISSION: documented improvement, clinical response, steroid-free remission, or sustained good control on this medication, with no later loss of effect noted; PARTIAL_RESPONSE: documented improvement but incomplete remission or persistent disease activity; PRIMARY_NON_RESPONSE: no meaningful initial response after an adequate induction or initial treatment trial; LOSS_OF_RESPONSE: initial response or remission followed later by recurrent symptoms, flare, active inflammation, dose escalation, switch, or discontinuation for active disease; NONE_OF_THE_ABOVE: response not mentioned, or not captured by these options.
+            # Possible Values:
+            #   - RESPONSE_OR_REMISSION
+            #   - PARTIAL_RESPONSE
+            #   - PRIMARY_NON_RESPONSE
+            #   - LOSS_OF_RESPONSE
+            #   - NONE_OF_THE_ABOVE
+
+
+    rx_adverse_drug_events: A (possibly empty) list of RxAdverseDrugEventMention instances, which contain:
+        ade = RxAdverseDrugEvent (Choice Value)
+            # Treatment-limiting ADE category for this IBD medication, when the note attributes the ADE to the drug. Choose one: INFECTION: serious/opportunistic infection, TB, sepsis, abscess, pneumonia; BLOOD: low WBC, leukopenia, neutropenia, anemia, thrombocytopenia, pancytopenia, or bone marrow suppression; LIVER: elevated liver enzymes, hepatitis, hepatotoxicity, or liver injury; PANCREAS: pancreatitis or pancreatic enzyme elevation; NEUROLOGIC: demyelination, neuropathy, seizure, PML, or severe neurologic toxicity; KIDNEY: nephrotoxicity, nephritis, renal injury, AKI, or kidney dysfunction; CORTICOSTEROID_TOXICITY: steroid-attributed toxicity such as Cushingoid features, stunting/linear growth suppression, osteopenia/osteoporosis/low bone density, striae, steroid acne, sleep disturbance, metabolic, ocular, or mood/behavioral effects; INFUSION_OR_HYPERSENSITIVITY_REACTION: infusion reaction, injection-site reaction, anaphylaxis, serum sickness, or acute allergic reaction; CANCER: malignancy, lymphoma, or skin cancer; SKIN: non-cancer skin toxicity, such as rash, psoriasis, eczema, alopecia, severe skin reaction, or acneiform eruption; NONE_OF_THE_ABOVE: no drug-attributed ADE, event is not treatment-limiting, or the ADE does not fit any category above. Skin cancer is CANCER, not SKIN. Steroid acne and steroid-induced striae are CORTICOSTEROID_TOXICITY, not SKIN. Acute drug-administration reactions are INFUSION_OR_HYPERSENSITIVITY_REACTION, not SKIN.
+            # Possible Values:
+            #   - INFECTION
+            #   - CORTICOSTEROID_TOXICITY
+            #   - INFUSION_OR_HYPERSENSITIVITY_REACTION
+            #   - BLOOD
+            #   - LIVER
+            #   - SKIN
+            #   - PANCREAS
+            #   - NEUROLOGIC
+            #   - KIDNEY
+            #   - CANCER
+            #   - NONE_OF_THE_ABOVE
+
+
+

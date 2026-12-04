@@ -1,0 +1,39 @@
+model = "IbdMayoScoreAnnotation"
+score_variant:
+    score_variant = Optional mention of [MayoScoreVariant (Choice Value)]
+        # full_mayo = all 4 components; partial_mayo = stool freq + bleeding + PGA (no endoscopy); modified_mayo = stool freq + bleeding + endoscopy (friability excluded from endo=1)
+        # Possible Values:
+        #   - FULL_MAYO
+        #   - PARTIAL_MAYO
+        #   - MODIFIED_MAYO
+        #   - NONE_OF_THE_ABOVE
+
+
+total_score:
+    reported_total_score = Optional mention of [Integer number between 0 and 12 (inclusive)]
+        # Total Mayo score as explicitly stated in the note, if any
+
+
+stool_frequency:
+    score = Optional mention of [Integer number between 0 and 3 (inclusive)]
+        # 0 = normal number of stools; 1 = 1-2 stools/day more than normal; 2 = 3-4 stools/day more than normal; 3 = 5+ stools/day more than normal
+    stools_per_day = Optional mention of [Integer number]
+        # Reported stools per day, if documented
+    increase_over_baseline = Optional mention of [Integer number]
+        # Stools per day above patient's normal baseline, if documented
+
+
+rectal_bleeding:
+    score = Optional mention of [Integer number between 0 and 3 (inclusive)]
+        # 0 = no blood seen; 1 = streaks of blood with stool less than half the time; 2 = obvious blood with stool most of the time; 3 = blood alone passed
+
+
+endoscopy:
+    score = Optional mention of [Integer number between 0 and 3 (inclusive)]
+        # 0 = normal or inactive disease; 1 = mild disease (erythema, decreased vascular pattern, mild friability); 2 = moderate disease (marked erythema, absent vascular pattern, friability, erosions); 3 = severe disease (spontaneous bleeding, ulceration)
+
+
+physician_global_assessment:
+    score = Optional mention of [Integer number between 0 and 3 (inclusive)]
+        # 0 = normal; 1 = mild disease; 2 = moderate disease; 3 = severe disease
+

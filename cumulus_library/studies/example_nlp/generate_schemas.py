@@ -2,10 +2,11 @@
 
 """Define schemas for the example_nlp study"""
 
-import json
-import os
+import pathlib
 
 import pydantic
+
+from cumulus_library.builders import nlp
 
 
 class AgeMention(pydantic.BaseModel):
@@ -20,11 +21,12 @@ class RaceMention(pydantic.BaseModel):
     race: str | None = pydantic.Field(None, description="The race of the patient")
 
 
+BASE_DIR = pathlib.Path(__file__).parent
+SCHEMA_MAP = {
+    BASE_DIR / "age.json": AgeMention,
+    BASE_DIR / "race.json": RaceMention,
+}
+
+
 if __name__ == "__main__":
-    basedir = os.path.dirname(__file__)
-
-    with open(f"{basedir}/age.json", "w", encoding="utf8") as f:
-        json.dump(AgeMention.model_json_schema(), f, indent=2)
-
-    with open(f"{basedir}/race.json", "w", encoding="utf8") as f:
-        json.dump(RaceMention.model_json_schema(), f, indent=2)
+    nlp.write_artifacts(schema_map=SCHEMA_MAP)  # pragma: no cover
