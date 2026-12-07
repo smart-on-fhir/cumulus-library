@@ -257,3 +257,52 @@ and a primitive has changed, bump the `version` of each NLP task that uses it.
 You only need the primitives to *write* your schema. The tables here work on the JSON schema file
 your NLP workflow already points at, so a study that doesn't use the primitives can still use these
 builders.
+
+## Generating schema and summary files from your models
+
+The JSON schema your workflow's `response_schema` points at is generated from your Pydantic models
+and checked in. Studies often check in a *model summary* alongside it: a plain-text outline of the
+same model, with readable types, descriptions and enum choices, for readability's sake.
+
+```
+model = "IbdMayoScoreAnnotation"
+score_variant:
+    score_variant = Optional mention of [MayoScoreVariant (Choice Value)]
+        # Possible Values:
+        #   - FULL_MAYO
+        #   - PARTIAL_MAYO
+        #   - MODIFIED_MAYO
+        #   - NONE_OF_THE_ABOVE
+...
+    reported_total_score = Optional mention of [Integer number between 0 and 12 (inclusive)]
+        # Total Mayo score as explicitly stated in the note, if any
+```
+
+Both are generated, so both go stale silently when a model changes and nobody regenerates them.
+`cumulus_library.builders.nlp` generates them and checks them. Declare each file's model once, as
+maps from each file's path to the model it's generated from:
+
+```python
+import pathlib
+
+from cumulus_library.builders import nlp
+from your_study.nlp import IbdMayoScoreAnnotation
+
+LLM_DIR = pathlib.Path(__file__).parent
+SCHEMA_MAP = {LLM_DIR / "schemas/mayo-score.json": IbdMayoScoreAnnotation}
+SUMMARY_MAP = {LLM_DIR / "summaries/mayo_score_summary.txt": IbdMayoScoreAnnotation}
+
+if __name__ == "__main__":
+    nlp.write_artifacts(schema_map=SCHEMA_MAP, summary_map=SUMMARY_MAP)
+```
+
+Then add a test that uses the same maps, so that a model edited without regenerating its files
+fails CI:
+
+```python
+def test_model_artifacts_are_current():
+    assert nlp.stale_artifacts(schema_map=SCHEMA_MAP, summary_map=SUMMARY_MAP) == []
+```
+
+`stale_artifacts` returns the paths whose file is missing or out of date. If you want the text
+without writing a file, `render_json_schema` and `render_model_summary` return it.

@@ -1,0 +1,324 @@
+{
+  "$defs": {
+    "DatePrecision": {
+      "description": "How precisely the source text pins down a date.\n\nPair this with an ISO date field (always emitted as a full YYYY-MM-DD, rounding down to the\nfirst possible date), so that consumers can tell \"2021-01-01\" the day from \"2021\" the year.\nUse it as the type of a ``<your_date>_precision`` field, with a description like:\n\n    \"Precision actually supported by the source text for <your_date>. \"\n    \"DAY: day, month, and year were explicitly stated; \"\n    \"MONTH: month and year were explicitly stated; \"\n    \"YEAR: only year was explicitly stated; \"\n    \"Use Null when <your_date> is null.\"",
+      "enum": [
+        "DAY",
+        "MONTH",
+        "YEAR"
+      ],
+      "title": "DatePrecision",
+      "type": "string"
+    },
+    "RxAdverseDrugEvent": {
+      "description": "Adverse drug event category for IBD medications, scoped to events that\nplausibly drive a change in IBD therapy (discontinuation, switch, or\nescalation). Categories are intentionally broad and chart-review friendly.",
+      "enum": [
+        "INFECTION",
+        "CORTICOSTEROID_TOXICITY",
+        "INFUSION_OR_HYPERSENSITIVITY_REACTION",
+        "BLOOD",
+        "LIVER",
+        "SKIN",
+        "PANCREAS",
+        "NEUROLOGIC",
+        "KIDNEY",
+        "CANCER",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "RxAdverseDrugEvent",
+      "type": "string"
+    },
+    "RxAdverseDrugEventMention": {
+      "description": "A mention of an adverse drug event (ADE) attributed to an IBD medication.\n\nUse only when the chart links the event to medication toxicity, intolerance,\nallergy, reaction, or complication. Do not classify ordinary IBD symptoms as\nADEs unless the note documents them as medication-related.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "ade": {
+          "$ref": "#/$defs/RxAdverseDrugEvent",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "Treatment-limiting ADE category for this IBD medication, when the note attributes the ADE to the drug. Choose one: INFECTION: serious/opportunistic infection, TB, sepsis, abscess, pneumonia; BLOOD: low WBC, leukopenia, neutropenia, anemia, thrombocytopenia, pancytopenia, or bone marrow suppression; LIVER: elevated liver enzymes, hepatitis, hepatotoxicity, or liver injury; PANCREAS: pancreatitis or pancreatic enzyme elevation; NEUROLOGIC: demyelination, neuropathy, seizure, PML, or severe neurologic toxicity; KIDNEY: nephrotoxicity, nephritis, renal injury, AKI, or kidney dysfunction; CORTICOSTEROID_TOXICITY: steroid-attributed toxicity such as Cushingoid features, stunting/linear growth suppression, osteopenia/osteoporosis/low bone density, striae, steroid acne, sleep disturbance, metabolic, ocular, or mood/behavioral effects; INFUSION_OR_HYPERSENSITIVITY_REACTION: infusion reaction, injection-site reaction, anaphylaxis, serum sickness, or acute allergic reaction; CANCER: malignancy, lymphoma, or skin cancer; SKIN: non-cancer skin toxicity, such as rash, psoriasis, eczema, alopecia, severe skin reaction, or acneiform eruption; NONE_OF_THE_ABOVE: no drug-attributed ADE, event is not treatment-limiting, or the ADE does not fit any category above. Skin cancer is CANCER, not SKIN. Steroid acne and steroid-induced striae are CORTICOSTEROID_TOXICITY, not SKIN. Acute drug-administration reactions are INFUSION_OR_HYPERSENSITIVITY_REACTION, not SKIN."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxAdverseDrugEventMention",
+      "type": "object"
+    },
+    "RxAnnotation": {
+      "description": "Medication or medication-class treatment context.\n\nThe exact medication name, brand name, biosimilar, abbreviation, or class\nphrase should be captured in the supporting spans, especially in\nrx_class. All nested mentions should refer to the same medication\nor medication-class context when possible.",
+      "properties": {
+        "rx_class": {
+          "$ref": "#/$defs/RxClassMention"
+        },
+        "rx_status": {
+          "$ref": "#/$defs/RxStatusMention"
+        },
+        "rx_treatment_phase": {
+          "$ref": "#/$defs/RxTreatmentPhaseMention"
+        },
+        "rx_start_date": {
+          "$ref": "#/$defs/RxStartDateMention"
+        },
+        "rx_response": {
+          "$ref": "#/$defs/RxResponseMention"
+        },
+        "rx_adverse_drug_events": {
+          "description": "ADE(s) attributed to this medication or medication class. Create one mention per ADE category. Leave empty if no ADE is documented for this medication context.",
+          "items": {
+            "$ref": "#/$defs/RxAdverseDrugEventMention"
+          },
+          "title": "Rx Adverse Drug Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rx_class",
+        "rx_status",
+        "rx_treatment_phase",
+        "rx_start_date",
+        "rx_response"
+      ],
+      "title": "RxAnnotation",
+      "type": "object"
+    },
+    "RxClass": {
+      "description": "IBD Medication Class.",
+      "enum": [
+        "ANTI_TNF",
+        "ANTI_INTERLEUKIN",
+        "ANTI_INTEGRIN",
+        "AMINOSALICYLATE",
+        "CORTICOSTEROID",
+        "IMMUNOMODULATOR",
+        "JAK_INHIBITOR",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "RxClass",
+      "type": "string"
+    },
+    "RxClassMention": {
+      "description": "A mention of an IBD medication class in the clinical record.\n\nAssign by pharmacologic class only. The supporting span should include the\nexact medication name, brand name, biosimilar name, abbreviation, or class\nphrase when present.\n\nTreatment phase, treatment intent, active-vs-historical status, and\nmedication response are captured separately.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "rx_class": {
+          "$ref": "#/$defs/RxClass",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "IBD medication class for this medication. Choose one: ANTI_TNF: for infliximab/Remicade and biosimilars, adalimumab/Humira and biosimilars, golimumab/Simponi, or certolizumab/Cimzia; ANTI_INTERLEUKIN: for ustekinumab/Stelara and biosimilars such as Starjemza, or risankizumab/Skyrizi; ANTI_INTEGRIN: for vedolizumab/Entyvio or natalizumab/Tysabri; AMINOSALICYLATE: for mesalamine/5-ASA names such as Pentasa, Lialda, Apriso, Asacol, Delzicol, Rowasa, Canasa, sulfasalazine, balsalazide, or olsalazine; CORTICOSTEROID: for prednisone, methylprednisolone/Solu-Medrol, hydrocortisone/Solu-Cortef, or budesonide when used as IBD therapy; IMMUNOMODULATOR: for azathioprine/Imuran, mercaptopurine/6-MP/Purinethol, methotrexate, tacrolimus, or cyclosporine; JAK_INHIBITOR: for tofacitinib/Xeljanz, upadacitinib/Rinvoq, or filgotinib/Jyseleca; NONE_OF_THE_ABOVE: if no IBD medication class can be inferred, the class is unclear, or the medication is outside these classes, such as antibiotics, antiemetics, iron, vaccines, fluids."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxClassMention",
+      "type": "object"
+    },
+    "RxResponse": {
+      "enum": [
+        "RESPONSE_OR_REMISSION",
+        "PARTIAL_RESPONSE",
+        "PRIMARY_NON_RESPONSE",
+        "LOSS_OF_RESPONSE",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "RxResponse",
+      "type": "string"
+    },
+    "RxResponseMention": {
+      "description": "Documented response of IBD disease activity to a specific medication.\nResponse is attributed to the medication, not overall disease course.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "rx_response": {
+          "$ref": "#/$defs/RxResponse",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "IBD medication response for this medication. Choose one: RESPONSE_OR_REMISSION: documented improvement, clinical response, steroid-free remission, or sustained good control on this medication, with no later loss of effect noted; PARTIAL_RESPONSE: documented improvement but incomplete remission or persistent disease activity; PRIMARY_NON_RESPONSE: no meaningful initial response after an adequate induction or initial treatment trial; LOSS_OF_RESPONSE: initial response or remission followed later by recurrent symptoms, flare, active inflammation, dose escalation, switch, or discontinuation for active disease; NONE_OF_THE_ABOVE: response not mentioned, or not captured by these options."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxResponseMention",
+      "type": "object"
+    },
+    "RxStartDateMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "rx_start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date of the first dose of this medication, in ISO YYYY-MM-DD format (e.g. 2021-01-15). Always emit a full YYYY-MM-DD value. If only month or year precision is supported by the text, use the first possible date consistent with it (January 2021 -> 2021-01-01; 2021 -> 2021-01-01) and record the actual precision in rx_start_date_precision.",
+          "title": "Rx Start Date"
+        },
+        "rx_start_date_precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DatePrecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Precision actually supported by the source text for rx_start_date. DAY: day, month, and year were explicitly stated; MONTH: month and year were explicitly stated; YEAR: only year was explicitly stated; Use Null when rx_start_date is null."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxStartDateMention",
+      "type": "object"
+    },
+    "RxStatus": {
+      "description": "Medication Status, including intent, because chart review is not always\nidentical to FHIR MedicationRequest.status or MedicationRequest.intent.",
+      "enum": [
+        "INTENDED",
+        "CANCELLED",
+        "ACTIVE",
+        "ON_HOLD",
+        "COMPLETED",
+        "STOPPED",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "RxStatus",
+      "type": "string"
+    },
+    "RxStatusMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "rx_status": {
+          "$ref": "#/$defs/RxStatus",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "Status of this IBD medication. Choose one: INTENDED: planned, ordered, or prescribed but not yet started; CANCELLED: order withdrawn before any doses were administered; ACTIVE: currently prescribed, currently taking, or ongoing; ON_HOLD: temporarily paused, suspended, or interrupted; COMPLETED: finite course finished as intended; STOPPED: permanently discontinued; NONE_OF_THE_ABOVE: status not mentioned, unclear, or not captured by these options."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxStatusMention",
+      "type": "object"
+    },
+    "RxTreatmentPhase": {
+      "description": "IBD treatment phase (induction, maintenance, or rescue).",
+      "enum": [
+        "INDUCTION",
+        "MAINTENANCE",
+        "RESCUE",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "RxTreatmentPhase",
+      "type": "string"
+    },
+    "RxTreatmentPhaseMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "rx_treatment_phase": {
+          "$ref": "#/$defs/RxTreatmentPhase",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "IBD treatment phase for this medication. Choose one: INDUCTION: initial therapy intended to bring active disease into remission; MAINTENANCE: ongoing therapy to sustain remission and prevent relapse; RESCUE: therapy for a severe or treatment-refractory flare; NONE_OF_THE_ABOVE: treatment phase not mentioned, unclear, or not captured by these options."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "RxTreatmentPhaseMention",
+      "type": "object"
+    }
+  },
+  "description": "Create one RxAnnotation per medication or medication-class context when possible.\n\nMedication class, status, treatment phase, response, start date, and adverse\ndrug events should refer to the same medication or medication-class context.\nThe exact medication name, brand name, biosimilar, abbreviation, or class phrase\nshould be captured in the supporting spans when present.",
+  "properties": {
+    "rx_annotations": {
+      "description": "Medication-level annotations for IBD medications mentioned in the chart. Include current, historical, planned, stopped, held, completed, or failed medications. Create separate RxAnnotation instances for separate medications.",
+      "items": {
+        "$ref": "#/$defs/RxAnnotation"
+      },
+      "title": "Rx Annotations",
+      "type": "array"
+    }
+  },
+  "title": "IbdTreatmentAnnotations",
+  "type": "object"
+}
