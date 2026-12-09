@@ -1,7 +1,6 @@
 {
-    "fields": [
-        {
-            "name": "cnt",
+    "fields": {
+        "cnt": {
             "display": "Patient count",
             "description": "A count of patients matching the criteria",
             "type": "integer",
@@ -27,5 +26,5 @@
                 }
             }
         }
-    ]
+    }
 }

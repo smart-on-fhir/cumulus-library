@@ -5,6 +5,7 @@ from the tables created from FHIR ndjson by Cumulus ETL.
 Most studies should use these tables as the base for their work. For more info about the
 core study, see https://docs.smarthealthit.org/cumulus/library/core-study-details.html
 """
+data_dictionary="data_dictionary.json"
 [[stages.build_core]]
 label = "FHIR support tables"
 files = [

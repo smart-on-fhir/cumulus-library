@@ -281,7 +281,7 @@ class StudyManifest:
                 f"Found unexpected field '{str(e).split('`')[1]}' in {dict_file}."
             )
         self._study_config["data_dictionary"] = json.loads(msgspec.json.encode(data_dict.fields))
-        for column, config in self._study_config["data_dictionary"].items():
+        for name, config in self._study_config["data_dictionary"].items():
             type_defs = []
             if "type" in config.keys():
                 type_defs.append(config["type"])
@@ -293,7 +293,7 @@ class StudyManifest:
             for type_def in type_defs:
                 if type_def not in DASHBOARD_TYPES:
                     raise errors.StudyManifestParsingError(
-                        f"Found unexpected type '{type_def}' for column {column}"
+                        f"Found unexpected type '{type_def}' for column {name}"
                     )
 
     ### toml parsing helper functions
