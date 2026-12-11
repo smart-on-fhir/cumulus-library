@@ -42,6 +42,22 @@ conforms better to the mozilla style guide)
 {%- if not loop.first -%}OR {% endif -%}
 {%- endmacro -%}
 
+{%- macro cardinality(value) -%}
+{%- if db_type == 'duckdb' -%}
+len({{ value }})
+{%- else -%}
+cardinality({{ value }})
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro transform(array, expression) -%}
+{%- if db_type == 'duckdb' -%}
+list_transform({{ array }}, {{ expression }})
+{%- else -%}
+transform({{ array }}, {{ expression }})
+{%- endif -%}
+{%- endmacro -%}
+
 {#- The intent of this macro is to convert sql wildcard format to regex syntax.
  So for example, a value of macro_string like:
 
