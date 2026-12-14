@@ -682,7 +682,26 @@ def test_continue_current_manifest(tmp_path, continue_from, expected):
             },
         },
     )
-
+    for file in ["first", "second", "third.part", "fourth"]:
+        with open(tmp_path / f"{file}.sql", "w") as f:
+            f.write("some unread query")
     manifest = study_manifest.StudyManifest(tmp_path)
-
     assert manifest.get_file_list(continue_from=continue_from) == expected
+
+
+def test_manifest_discovers_from_dir(tmp_path):
+    conftest.write_toml(
+        tmp_path,
+        {
+            "study_prefix": "test",
+            "stages": {
+                "stage_one": [{"type": "build:serial", "files": ["dir"]}],
+            },
+        },
+    )
+    (tmp_path / "dir").mkdir()
+    for file in ["one.sql", "two.workflow", "three.py"]:
+        with open(tmp_path / f"dir/{file}", "w") as f:
+            f.write("\n")
+    manifest = study_manifest.StudyManifest(tmp_path)
+    assert set(manifest.get_file_list()) == set(["dir/one.sql", "dir/three.py", "dir/two.workflow"])

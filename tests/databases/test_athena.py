@@ -666,12 +666,15 @@ def test_iceberg_location(mock_session, mock_execute, tmp_path):
                 {
                     "type": "build:serial",
                     "label": "action 1",
-                    "files": ["foo", "bar"],
+                    "files": ["foo.sql", "bar.sql"],
                 },
             ]
         },
     }
     conftest.write_toml(tmp_path, manifest_dict)
+    for file in ("foo.sql", "bar.sql"):
+        with open(tmp_path / file, "w") as f:
+            f.write("SELECT * FROM foo")
     manifest = study_manifest.StudyManifest(tmp_path)
     with mock.patch.dict(os.environ, {}, clear=True):
         db = databases.AthenaDatabaseBackend(

@@ -569,7 +569,7 @@ def test_clean(tmp_path, args, expected, raises):
                 "tests/test_data/study_invalid_unsupported_file/",
             ],
             4,
-            pytest.raises(errors.StudyManifestParsingError),
+            pytest.raises(SystemExit),
             [],
         ),
     ],

@@ -27,6 +27,8 @@ DASHBOARD_TYPES = [
     "year",
 ]
 
+VALID_SUFFIXES = [".sql", ".toml", ".workflow", ".py"]
+
 DATA_DICT_CSV_COLS = ["name", "table", "display", "description", "details", "type"]
 
 
@@ -356,6 +358,8 @@ class StudyManifest:
                     actions.append(self._format_action(action))
                     self._validate_action(action, study_path)
                     all_actions.append(action)
+            # We'll get the file list once to check for invalid file refs
+            self.get_file_list(stage)
             config["stages"][stage] = actions
 
         config["stages"]["all"] = [x for x in all_actions if not x.get("skip_by_default")]
@@ -433,7 +437,7 @@ class StudyManifest:
         :returns: An array of files from the manifest
         :raises StudyManifestParsingError: If the file in continue_from does not exist
         """
-        files = []
+        files_or_dirs = []
         found_continue_point = False
 
         stage = self.get_stage(stage_name)
@@ -445,15 +449,38 @@ class StudyManifest:
                     if continue_from in file:
                         found_continue_point = True
                         if action.get("type") == enums.ManifestActions.PARALLEL.value:
-                            files = files + action["files"]
+                            files_or_dirs = files_or_dirs + action["files"]
                         else:
-                            files = files + action["files"][index:]
+                            files_or_dirs = files_or_dirs + action["files"][index:]
 
                         break
             else:
-                files = files + action["files"]
+                files_or_dirs = files_or_dirs + action["files"]
         if continue_from and not found_continue_point:
             raise errors.StudyManifestParsingError(f"No files matching '{continue_from}' found")
+        files = []
+        root_path = self._study_path
+        for item in files_or_dirs:
+            found_files = []
+            try:
+                if not any([item.endswith(x) for x in VALID_SUFFIXES]):
+                    for path in (root_path / f"{item}/").rglob("*"):
+                        if path.suffix in VALID_SUFFIXES and path.name != "manifest.toml":
+                            found_files.append(str(path).replace(f"{self._study_path!s}/", ""))
+                    if len(found_files) == 0:
+                        raise errors.StudyManifestParsingError
+                    else:
+                        files = files + found_files
+                else:
+                    if (root_path / item).exists():
+                        files.append(item)
+                    else:
+                        raise errors.StudyManifestParsingError
+            except errors.StudyManifestParsingError:
+                sys.exit(
+                    f"Study {self._study_prefix} references {item}, but no files were found. "
+                    "Please check your manifest configuration."
+                )
         return files
 
     def materialize_counts_builder_exports(self, stage_name: str = "all"):
