@@ -24,14 +24,20 @@ from tests import conftest
                             {"type": "build:serial", "files": ["test.sql", "test2.sql"]},
                             {
                                 "type": "export:counts",
-                                "tables": ["study_valid__table", "study_valid__table2"],
+                                "tables": [
+                                    {"name": "study_valid__table"},
+                                    {"name": "study_valid__table2"},
+                                ],
                             },
                         ],
                         "stage_1": [
                             {"type": "build:serial", "files": ["test.sql", "test2.sql"]},
                             {
                                 "type": "export:counts",
-                                "tables": ["study_valid__table", "study_valid__table2"],
+                                "tables": [
+                                    {"name": "study_valid__table"},
+                                    {"name": "study_valid__table2"},
+                                ],
                             },
                         ],
                     },
@@ -614,7 +620,7 @@ def test_manifest_materialization(tmp_path):
         {
             "type": "export:counts",
             "tables": [
-                "test__name",
+                {"name": "test__name"},
                 {"name": "test__name2", "description": "desc"},
                 {"name": "test__count_1", "description": "A table"},
                 {"name": "test__count_2", "description": None},
