@@ -19,7 +19,7 @@ import cumulus_fhir_support as cfs
 import rich
 import rich.table
 
-from cumulus_library import errors, note_utils
+from cumulus_library import note_utils
 from cumulus_library.builders.nlp import driver, models, summary, workflow
 
 CHARS_PER_TOKEN = 3
@@ -31,38 +31,27 @@ def count_tokens(text: str) -> int:
 
 
 @dataclasses.dataclass
-class TableEstimate:
-    notes: int = 0  # notes that passed this table's filters, each of which costs a call
-    input_tokens: int = 0
-    output_tokens: int = 0
-
-    @property
-    def tokens(self) -> models.TokenStats:
-        return models.TokenStats(
-            new_input_tokens=self.input_tokens, output_tokens=self.output_tokens
-        )
-
-
-@dataclasses.dataclass
 class NlpEstimate:
     response_tokens: int  # the assumed size of every response
     prices: models.TokenPrices | None
-    tables: dict[str, TableEstimate]
+    # Per table: notes that passed its filters (each costing one call), and their tokens
+    notes: dict[str, int]
+    tokens: dict[str, models.TokenStats]
     available: int = 0
     had_text: int = 0
 
     @property
-    def total(self) -> TableEstimate:
-        return TableEstimate(
-            notes=sum(t.notes for t in self.tables.values()),
-            input_tokens=sum(t.input_tokens for t in self.tables.values()),
-            output_tokens=sum(t.output_tokens for t in self.tables.values()),
-        )
+    def total_notes(self) -> int:
+        return sum(self.notes.values())
 
-    def cost(self, table: TableEstimate) -> float | None:
+    @property
+    def total_tokens(self) -> models.TokenStats:
+        return sum(self.tokens.values(), models.TokenStats())
+
+    def cost(self, tokens: models.TokenStats) -> float | None:
         if not self.prices:
             return None
-        return summary.calculate_cost(table.tokens, self.prices)
+        return summary.calculate_cost(tokens, self.prices)
 
 
 def estimate_nlp(
@@ -81,14 +70,11 @@ def estimate_nlp(
     """
     # Validates the model ID even though we never talk to the model
     model_class = models.get_model_class(nlp_config.model)
-    # Fail the way a real run would, rather than quietly pricing a run that can't happen
-    model_class.check_provider(nlp_config.provider)
-    if nlp_config.use_batching and not model_class.batches_on(nlp_config.provider):
-        raise errors.CumulusLibraryError(f"Model {nlp_config.model} does not support batching.")
     estimate = NlpEstimate(
         response_tokens=nlp_config.response_avg_tokens,
         prices=model_class.prices_for(nlp_config.provider, use_batching=nlp_config.use_batching),
-        tables={name: TableEstimate() for name in tables},
+        notes=dict.fromkeys(tables, 0),
+        tokens={name: models.TokenStats() for name in tables},
     )
 
     for note_res in notes.progress_iter("Estimating NLP cost..."):
@@ -103,10 +89,12 @@ def estimate_nlp(
             if not note_filter(note_res, text=text):
                 continue
             system, user = driver.render_prompt(task, text)
-            table = estimate.tables[task_name]
-            table.notes += 1
-            table.input_tokens += count_tokens(system) + count_tokens(user)
-            table.output_tokens += estimate.response_tokens
+            estimate.notes[task_name] += 1
+            # Every input token is billed as new input: no discount for prompt caching
+            estimate.tokens[task_name] += models.TokenStats(
+                new_input_tokens=count_tokens(system) + count_tokens(user),
+                output_tokens=estimate.response_tokens,
+            )
 
     return estimate
 
@@ -122,21 +110,21 @@ def print_estimate(estimate: NlpEstimate, *, nlp_config: note_utils.NlpConfig) -
     for header in ("Notes", "Input tokens", "Output tokens", "Cost"):
         table.add_column(header, justify="right")
 
-    def add_row(name: str, row: TableEstimate, **kwargs) -> None:
-        cost = estimate.cost(row)
+    def add_row(name: str, notes: int, tokens: models.TokenStats, **kwargs) -> None:
+        cost = estimate.cost(tokens)
         table.add_row(
             f" {name}",
-            f"{row.notes:,}",
-            f"{row.input_tokens:,}",
-            f"{row.output_tokens:,}",
+            f"{notes:,}",
+            f"{tokens.new_input_tokens:,}",
+            f"{tokens.output_tokens:,}",
             "n/a" if cost is None else f"${cost:,.2f}",
             **kwargs,
         )
 
-    for name, row in estimate.tables.items():
-        add_row(name, row)
-    if len(estimate.tables) > 1:
-        add_row("Total", estimate.total, style="bold")
+    for name, tokens in estimate.tokens.items():
+        add_row(name, estimate.notes[name], tokens)
+    if len(estimate.tokens) > 1:
+        add_row("Total", estimate.total_notes, estimate.total_tokens, style="bold")
     rich.get_console().print(table)
 
     rich.print(" Assumptions:")

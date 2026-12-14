@@ -102,16 +102,18 @@ def test_estimate_counts_like_a_real_run(mock_boto, mock_openai, tmp_path, mock_
     # Filters apply exactly as in a real run, and every considered note gets a response
     assert result.available == 4
     assert result.had_text == 3
-    filtered, everything = result.tables["filtered"], result.tables["all"]
-    assert (filtered.notes, filtered.input_tokens, filtered.output_tokens) == (1, 13, 100)
-    assert (everything.notes, everything.input_tokens, everything.output_tokens) == (3, 43, 300)
-    assert result.total.input_tokens == 56
-    assert result.total.output_tokens == 400
+    assert result.notes == {"filtered": 1, "all": 3}
+    assert result.tokens == {
+        "filtered": models.TokenStats(new_input_tokens=13, output_tokens=100),
+        "all": models.TokenStats(new_input_tokens=43, output_tokens=300),
+    }
+    assert result.total_notes == 4
+    assert result.total_tokens == models.TokenStats(new_input_tokens=56, output_tokens=400)
 
     # Every input token is billed as new input (no caching discount)
     prices = models.ClaudeSonnet55Model.BEDROCK_PRICES
     expected = (56 * prices.new_input_tokens + 400 * prices.output_tokens) / 1000
-    assert result.cost(result.total) == pytest.approx(expected)
+    assert result.cost(result.total_tokens) == pytest.approx(expected)
     assert "Worst-case NLP cost estimate (claude-sonnet55 on bedrock)" in output
     assert "every considered note gets a 100-token response" in output
 
@@ -133,38 +135,37 @@ def test_estimate_batch_pricing(tmp_path, mock_db_config, model, provider):
 def test_estimate_local_has_no_cost(tmp_path, mock_db_config, provider):
     result, output = run_estimate(tmp_path, mock_db_config, make_config("gpt-oss-120b", provider))
     assert result.prices is None
-    assert result.cost(result.total) is None
-    assert result.total.input_tokens == 56  # tokens are still counted
+    assert result.cost(result.total_tokens) is None
+    assert result.total_tokens.new_input_tokens == 56  # tokens are still counted
     assert "n/a" in output
     assert "local models have no per-token cost" in output
 
 
 @pytest.mark.parametrize(
-    "model,provider",
-    [("gpt-oss-120b", "azure"), ("claude-sonnet55", "bedrock"), ("gpt-oss-120b", "local")],
+    "model,provider", [("gpt-oss-120b", "azure"), ("claude-sonnet55", "bedrock")]
 )
-def test_estimate_batching_unsupported(tmp_path, mock_db_config, model, provider):
-    """A real run would refuse --batch-nlp here, so the estimate does too."""
-    config = make_config(model, provider, batching=True)
-    with pytest.raises(errors.CumulusLibraryError, match="does not support batching"):
-        run_estimate(tmp_path, mock_db_config, config)
+def test_estimate_batching_unsupported_is_full_price(tmp_path, mock_db_config, model, provider):
+    """Without batch support on this provider, --batch-nlp gets no batch discount."""
+    result, output = run_estimate(
+        tmp_path, mock_db_config, make_config(model, provider, batching=True)
+    )
+    assert result.prices.multiplier == 1
+    assert "batch pricing" not in output
 
 
-@pytest.mark.parametrize(
-    "model,provider",
-    [("claude-sonnet55", "azure"), ("gpt4o", "bedrock"), ("gpt4o", "local"), ("gpt4o", None)],
-)
-def test_estimate_provider_unsupported(tmp_path, mock_db_config, model, provider):
-    """A real run would refuse this model on this provider, so the estimate does too."""
-    with pytest.raises(errors.CumulusLibraryError, match="does not support the"):
-        run_estimate(tmp_path, mock_db_config, make_config(model, provider))
+@pytest.mark.parametrize("model,provider", [("claude-sonnet55", "azure"), ("gpt4o", "bedrock")])
+def test_estimate_provider_unsupported_is_unpriced(tmp_path, mock_db_config, model, provider):
+    """The estimate doesn't validate the provider (a real run will), and has no price for it."""
+    result, output = run_estimate(tmp_path, mock_db_config, make_config(model, provider))
+    assert result.prices is None
+    assert f"no known prices for {model} on {provider}" in output
 
 
 def test_estimate_unknown_prices(tmp_path, mock_db_config):
     """A supported model with no published prices still gets token counts."""
     result, output = run_estimate(tmp_path, mock_db_config, make_config("llama4-scout", "azure"))
     assert result.prices is None
-    assert result.total.input_tokens == 56
+    assert result.total_tokens.new_input_tokens == 56
     assert "no known prices for llama4-scout on azure" in output
 
 

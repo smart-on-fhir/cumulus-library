@@ -961,27 +961,10 @@ class Model:
     def _env_defined(env_keys: Iterable[str]) -> bool:
         return all(os.environ.get(key) for key in env_keys)
 
-    @classmethod
-    def raise_unsupported_error(cls, provider: str) -> NoReturn:
+    def raise_unsupported_error(self, provider: str) -> NoReturn:
         raise errors.CumulusLibraryError(
-            f"{cls.__name__} does not support the '{provider}' provider."
+            f"{self.__class__.__name__} does not support the '{provider}' provider."
         )
-
-    @classmethod
-    def check_provider(cls, provider: str | None) -> None:
-        """Raises if this model can't run on a provider (anything not azure/bedrock is local).
-
-        A classmethod, so that cost estimation can refuse the same runs that a real run would,
-        without building a model (which checks credentials and makes a live request).
-        """
-        if provider == "azure":
-            model_id = cls.AZURE_ID
-        elif provider == "bedrock":
-            model_id = cls.BEDROCK_ID
-        else:
-            model_id = cls.COMPOSE_ID
-        if not model_id:
-            cls.raise_unsupported_error(provider)
 
     def __init__(self, config: note_utils.NlpConfig, *, deployment: str | None = None):
         self.max_batch_count = config.chunksize
@@ -989,8 +972,9 @@ class Model:
         # deployment and passes it in explicitly; direct callers get the first configured one.
         self.deployment = deployment or next(iter(config.azure_deployments or []), None)
 
-        self.check_provider(config.provider)
         if config.provider == "azure":
+            if not self.AZURE_ID:
+                self.raise_unsupported_error(config.provider)
             if not self._env_defined(self.AZURE_ENV):
                 raise errors.CumulusLibraryError(
                     "Missing Azure environment variables. "
@@ -1005,6 +989,8 @@ class Model:
             )
 
         elif config.provider == "bedrock":
+            if not self.BEDROCK_ID:
+                self.raise_unsupported_error(config.provider)
             if config.use_batching and self.BEDROCK_BATCHES:
                 self._check_bedrock_batch_config(config)
             self.provider = BedrockProvider(
@@ -1021,6 +1007,8 @@ class Model:
             )
 
         else:
+            if not self.COMPOSE_ID:
+                self.raise_unsupported_error(config.provider)
             self.provider = VllmProvider(
                 self.COMPOSE_ID,
                 self.VLLM_INFO[0],
@@ -1038,26 +1026,17 @@ class Model:
         (which checks credentials and makes a live request).
         """
         if provider == "azure":
-            prices = cls.AZURE_PRICES
+            prices, batches = cls.AZURE_PRICES, cls.AZURE_BATCHES
         elif provider == "bedrock":
-            prices = cls.BEDROCK_PRICES
+            prices, batches = cls.BEDROCK_PRICES, cls.BEDROCK_BATCHES
         else:
             return None  # local models cost nothing per-token
 
-        if prices and use_batching and cls.batches_on(provider):
+        if prices and use_batching and batches:
             # Currently, both Azure and Bedrock charge 50% for batch mode.
             # (Copy rather than edit in place - the prices object is shared at the class level.)
             prices = dataclasses.replace(prices, multiplier=0.5)
         return prices
-
-    @classmethod
-    def batches_on(cls, provider: str | None) -> bool:
-        """Whether this model supports batch mode on a provider (local never does)."""
-        if provider == "azure":
-            return cls.AZURE_BATCHES
-        if provider == "bedrock":
-            return cls.BEDROCK_BATCHES
-        return False
 
     @staticmethod
     def _check_bedrock_batch_config(config: note_utils.NlpConfig) -> None:
