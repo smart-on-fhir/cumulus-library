@@ -564,6 +564,42 @@ def test_bedrock_batching_multiple_tables(
 
 
 @mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch("boto3.client")
+def test_bedrock_batching_applies_note_filters(mock_client, tmp_path, mock_db_config, mock_s3):
+    """Only notes that pass a table's filters get batched - every batched prompt is billed"""
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path,
+        {
+            "filtered": {"select_by_word": ["fever"], "reject_by_word": ["cold"]},
+            "everything": {},
+        },
+    )
+    model = nlp_utils.MockModel(mock_client, provider="bedrock", model_id="claude-sonnet45")
+    batches = FakeBedrockBatches(model)
+
+    with open(f"{tmp_path}/dxr.ndjson", "w", encoding="utf8") as f:
+        add_dxr("1", "hello world", f)
+        add_dxr("2", "has fever", f)
+        add_dxr("3", "has fever and cold", f)
+    note_source = note_utils.NoteSource([tmp_path])
+
+    builder, _ = nlp_utils.run_workflow(
+        workflow_path, mock_db_config, notes=note_source, nlp_config=model.nlp_config(batching=True)
+    )
+
+    batched_texts = sorted(
+        sorted(record["modelInput"]["messages"][0]["content"][0]["text"] for record in records)
+        for records in batches.inputs
+    )
+    assert batched_texts == [
+        ["has fever"],
+        ["has fever", "has fever and cold", "hello world"],
+    ]
+    model._boto.converse.assert_not_called()
+    assert builder.stats.from_model == [1, 3]
+
+
+@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch.object(models.BedrockProvider, "BEDROCK_MAX_BATCH_COUNT", 2)
 @mock.patch("boto3.client")
 def test_bedrock_splitting_batch(mock_client, tmp_path, mock_db_config, mock_s3):

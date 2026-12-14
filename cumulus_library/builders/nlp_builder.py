@@ -10,7 +10,7 @@ import msgspec
 
 import cumulus_library
 from cumulus_library import base_utils, errors, note_utils
-from cumulus_library.builders.nlp import driver, summary, tracking, workflow
+from cumulus_library.builders.nlp import driver, estimate, summary, tracking, workflow
 from cumulus_library.template_sql import base_templates
 
 # NLP is driven by a workflow config. See docs/workflows/nlp.md for more details
@@ -129,13 +129,41 @@ class NlpBuilder(cumulus_library.BaseTableBuilder):
             **extra,
         )
 
-    def _run_nlp(self, config: cumulus_library.StudyConfig) -> None:
-        # Gather note filters together
-        cursor = config.db.cursor()
+    def _make_note_filters(self, config: cumulus_library.StudyConfig) -> list[cfs.NoteFilter]:
+        """
+        Builds one note filter per table, reading any select_by_table tables from the db.
+        """
         select_by_tables = {
             task.select_by_table for task in self._tables_to_build.values() if task.select_by_table
         }
 
+        # In order to compare anonymized IDs (as a database without PHI holds), we need the salt.
+        if not config.db.can_hold_original_ids() and select_by_tables and not self._nlp_config.salt:
+            raise RuntimeError(
+                "Cannot calculate anonymized resource IDs without a PHI dir defined. "
+                "Pass --etl-phi-dir and try again."
+            )
+
+        cursor = config.db.cursor()
+        table_refs = {table: note_utils.get_table_refs(cursor, table) for table in select_by_tables}
+        return [self._make_note_filter(table_refs, task) for task in self._tables_to_build.values()]
+
+    def estimate_cost(self, config: cumulus_library.StudyConfig) -> estimate.NlpEstimate:
+        """Prints a worst-case cost for running this workflow, without running it (--nlp-estimate).
+
+        Unlike _run_nlp, this skips the study allowlist check: no note text goes to a model or
+        lands in the database, so there's nothing for the allowlist to guard.
+        """
+        result = estimate.estimate_nlp(
+            self._notes,
+            tables=self._tables_to_build,
+            filters=self._make_note_filters(config),
+            nlp_config=self._nlp_config,
+        )
+        estimate.print_estimate(result, nlp_config=self._nlp_config)
+        return result
+
+    def _run_nlp(self, config: cumulus_library.StudyConfig) -> None:
         # Add some extra checks if we are writing to a database like Athena that does not hold PHI
         if not config.db.can_hold_original_ids():
             # Only let approved studies run NLP, just because NLP can easily allow PHI through,
@@ -149,17 +177,7 @@ class NlpBuilder(cumulus_library.BaseTableBuilder):
                     "the Cumulus Library project to allow this study to use unrestricted NLP."
                 )
 
-            # In order to compare anonymized IDs, we need the salt.
-            if select_by_tables and not self._nlp_config.salt:
-                raise RuntimeError(
-                    "Cannot calculate anonymized resource IDs without a PHI dir defined. "
-                    "Pass --etl-phi-dir and try again."
-                )
-
-        table_refs = {table: note_utils.get_table_refs(cursor, table) for table in select_by_tables}
-        note_filters = [
-            self._make_note_filter(table_refs, task) for task in self._tables_to_build.values()
-        ]
+        note_filters = self._make_note_filters(config)
 
         # Set up experiment tracking before any notes are processed, tests connection early
         tracker = self._make_tracker()

@@ -325,7 +325,39 @@ The arguments dev mode unlocks:
 - `--select-by-table=TABLE`: override the `select_by_table` value of every table in the
   workflow, for testing (e.g. against a small table of hand-picked notes). Can only be used in
   combination with `--nlp-subtask` to override only the tables you're building.
+- `--nlp-estimate` and `--nlp-response-avg-token-size=TOKENS`: estimate a worst-case cost instead
+  of building. See [Estimating Cost](#estimating-cost) below.
 - The MLflow arguments described below.
+
+#### Estimating Cost
+
+Before paying for a full run, you can ask for a worst-case cost estimate. Pass
+`--nlp-estimate`, plus your guess at the average response size in output tokens:
+
+```sh
+cumulus-library build --target my_study --dev \
+  --nlp-estimate --nlp-response-avg-token-size 300 \
+  --nlp-model claude-sonnet55 --nlp-provider bedrock \
+  --note-dir /path/to/notes
+```
+
+This reads your notes and applies each table's select/reject filters exactly like a real
+run, and fills in the prompts the same way. Then it counts the tokens instead, 
+prints the notes, input tokens, output tokens, and cost for each table, plus a total. The
+estimate is deliberately an upper-bound:
+
+- Every note that passes a table's filters is assumed to get a response of exactly
+  `--nlp-response-avg-token-size` tokens. 
+- Every input token is billed at the full new-input rate, with no discount for prompt caching.
+- Your response cache and any previously uploaded results are ignored, as if this was the first
+  run ever. A real re-run only pays for notes it hasn't seen.
+- Input tokens are estimated at three characters per token, rather than with a real tokenizer.
+  Each model tokenizes differently, and that ratio is chosen to overcount for clinical text.
+
+If a table uses `select_by_table`, that table must already exist from an earlier build, since
+the estimate doesn't build anything. `--etl-phi-dir` is only needed when comparing anonymized
+IDs (on Athena, for example). Local models have no per-token prices, so their cost reads `n/a`,
+but you still get the token counts.
 
 #### Tracking Experiments With MLflow
 

@@ -166,6 +166,10 @@ class NlpConfig:
         self.mlflow_experiment = args.get("mlflow_experiment")
         self.mlflow_run_name = args.get("mlflow_run_name")
         self.mlflow_tags = _parse_mlflow_tags(args.get("mlflow_tags"))
+        # Dry-run cost estimation (--nlp-estimate): count tokens instead of calling the model,
+        # assuming every response is response_avg_tokens long (--nlp-response-avg-token-size).
+        self.estimate = args.get("nlp_estimate", False)
+        self.response_avg_tokens = args.get("nlp_response_avg_token_size")
         # </DevModeFlags>
 
         # How many requests to keep in flight at once. Defaults to one worker per deployment,

@@ -168,6 +168,33 @@ class StudyRunner:
                 )
             raise e
 
+    def estimate_nlp_cost(
+        self,
+        target: pathlib.Path,
+        *,
+        options: dict[str, str],
+        notes: note_utils.NoteSource,
+        nlp_config: note_utils.NlpConfig,
+    ) -> list:
+        """
+        Calculates a worst-case NLP cost estimate for a study, without building it (--nlp-estimate)
+
+        Deliberately skips the clean and the transaction log: a dry run must not drop the study's
+        tables, and has nothing to log.
+
+        :param target: A path to the study directory
+        :keyword options: The dictionary of study-specific options
+        :keyword notes: Source to read notes from
+        :keyword nlp_config: NLP config options from command line
+        """
+        manifest = study_manifest.StudyManifest(target, self.data_path, options=options)
+        return builder.estimate_nlp_cost(
+            config=self.get_config(manifest),
+            manifest=manifest,
+            notes=notes,
+            nlp_config=nlp_config,
+        )
+
     def build_matching_files(
         self,
         target: pathlib.Path,
@@ -367,7 +394,14 @@ def run_cli(args: dict):
                 notes = note_utils.NoteSource(args["note_dir"])
                 nlp_config = note_utils.NlpConfig(args)
 
-                if args["builder"]:
+                if nlp_config.estimate:
+                    runner.estimate_nlp_cost(
+                        study_dict[target],
+                        options=args["options"],
+                        notes=notes,
+                        nlp_config=nlp_config,
+                    )
+                elif args["builder"]:
                     runner.build_matching_files(
                         study_dict[args["target"]],
                         args["builder"],
@@ -530,6 +564,24 @@ def main(cli_args=None):
 
     if args.get("select_by_table") is not None and args.get("nlp_subtasks") is None:
         sys.exit("--select-by-table can only be used together with --nlp-subtask.")
+
+    response_size = args.get("nlp_response_avg_token_size")
+    if args.get("nlp_estimate"):
+        if response_size is None:
+            sys.exit("--nlp-estimate requires --nlp-response-avg-token-size.")
+        if response_size <= 0:
+            sys.exit("--nlp-response-avg-token-size must be a non-zero positive number of tokens.")
+        # The estimate always covers every NLP workflow in the stage, and never builds or
+        # renders anything, so these would otherwise be silently ignored.
+        for key, flag in (
+            ("builder", "--builder"),
+            ("continue_from", "--continue"),
+            ("prepare", "--prepare"),
+        ):
+            if args.get(key):
+                sys.exit(f"--nlp-estimate cannot be used together with {flag}.")
+    elif response_size is not None:
+        sys.exit("--nlp-response-avg-token-size can only be used together with --nlp-estimate.")
 
     if len(read_env_vars) > 0:
         table = rich.table.Table(title="Values read from environment variables")

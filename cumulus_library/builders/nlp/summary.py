@@ -58,18 +58,28 @@ def print_token_stats(stats: models.NlpStats) -> None:
 
     # Estimate cost, if provided
     if prices := stats.token_prices:
-        cost = (
-            tokens.new_input_tokens * prices.new_input_tokens
-            + tokens.cache_read_input_tokens * prices.cache_read_input_tokens
-            + tokens.cache_written_input_tokens * prices.cache_written_input_tokens
-            + tokens.output_tokens * prices.output_tokens
+        table.add_row(
+            f" Estimated cost (as of {format_price_date(prices)}):",
+            f"${calculate_cost(tokens, prices):.2f}",
         )
-        cost /= 1_000  # all prices are "per 1,000 tokens"
-        cost *= prices.multiplier
-        when = prices.date.strftime("%b %Y")
-        table.add_row(f" Estimated cost (as of {when}):", f"${cost:.2f}")
 
     rich.get_console().print(table)
+
+
+def calculate_cost(tokens: models.TokenStats, prices: models.TokenPrices) -> float:
+    """Dollars spent on these tokens at these prices."""
+    cost = (
+        tokens.new_input_tokens * prices.new_input_tokens
+        + tokens.cache_read_input_tokens * prices.cache_read_input_tokens
+        + tokens.cache_written_input_tokens * prices.cache_written_input_tokens
+        + tokens.output_tokens * prices.output_tokens
+    )
+    cost /= 1_000  # all prices are "per 1,000 tokens"
+    return cost * prices.multiplier
+
+
+def format_price_date(prices: models.TokenPrices) -> str:
+    return prices.date.strftime("%b %Y")
 
 
 ##########

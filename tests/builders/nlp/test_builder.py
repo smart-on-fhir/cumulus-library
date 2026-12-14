@@ -2,9 +2,11 @@
 Tests for the NLP builder: workflow config, table selection and naming, and the output it writes.
 """
 
+import datetime
 import json
 import os
 import pathlib
+import re
 from unittest import mock
 
 import cumulus_fhir_support as cfs
@@ -558,6 +560,70 @@ def test_writes_out_at_chunksize(mock_client, tmp_path, mock_db_config):
     assert mock_write.call_count == 2
     assert "Failed to process note: test1" in output
     assert "Failed to finalize notes: test2" in output
+
+
+@nlp_utils.mock_env("azure")
+@mock.patch.object(
+    models.Gpt4oModel,
+    "AZURE_PRICES",
+    # $1 per token of every kind, so each line's cost is just its token count
+    models.TokenPrices(
+        date=datetime.date(2026, 1, 1),
+        new_input_tokens=1000,
+        cache_read_input_tokens=1000,
+        cache_written_input_tokens=1000,
+        output_tokens=1000,
+    ),
+)
+@mock.patch("openai.AzureOpenAI")
+def test_write_lines_report_cost_since_last_write(mock_client, tmp_path, mock_db_config):
+    with open(f"{tmp_path}/doc.ndjson", "w", encoding="utf8") as f:
+        add_doc("1", "Note one", f)
+        add_doc("2", "Note two", f)
+        add_doc("3", "Note three", f)
+
+    source = note_utils.NoteSource([tmp_path])
+    workflow_path = nlp_utils.basic_workflow(tmp_path)
+    model = nlp_utils.MockModel(mock_client, provider="azure", model_id="gpt4o")
+    model.mock_openai_response({"hello": 1})
+    config = model.nlp_config()
+    config.chunksize = 2
+
+    builder, output = nlp_utils.run_workflow(
+        workflow_path, mock_db_config, notes=source, nlp_config=config
+    )
+
+    # Each mocked call spends 29 tokens. The note that fills a chunk is billed to that chunk.
+    total = builder.stats.token_stats
+    assert (
+        total.new_input_tokens
+        + total.cache_read_input_tokens
+        + total.cache_written_input_tokens
+        + total.output_tokens
+    ) == 87
+    # Rich wraps long lines at the console width, so match against the output unwrapped
+    unwrapped = " ".join(output.split())
+    write_lines = re.findall(r"Wrote \d+ to table task: \S+ \S+ \([^)]*\)", unwrapped)
+    assert len(write_lines) == 2
+    assert write_lines[0].startswith("Wrote 2 to table task:")
+    assert write_lines[0].endswith("(~$58.00 since last write)")
+    assert write_lines[1].startswith("Wrote 1 to table task:")
+    assert write_lines[1].endswith("(~$29.00 since last write)")
+
+
+@mock.patch("openai.OpenAI")
+def test_write_lines_omit_cost_without_prices(mock_client, tmp_path, mock_db_config, note_source):
+    """Local models have no per-token price, so the line is left as it was"""
+    workflow_path = nlp_utils.basic_workflow(tmp_path)
+    model = nlp_utils.MockModel(mock_client)
+    model.mock_openai_response({"hello": 1})
+
+    _, output = nlp_utils.run_workflow(
+        workflow_path, mock_db_config, notes=note_source, nlp_config=model.nlp_config()
+    )
+
+    assert output.count("Wrote 1 to table task:") == 1
+    assert "since last write" not in output
 
 
 @mock.patch("openai.OpenAI")
