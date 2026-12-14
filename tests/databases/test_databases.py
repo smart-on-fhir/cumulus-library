@@ -347,6 +347,20 @@ def test_duckdb_pandas(mock_db):
 ### duckdb user defined functions
 
 
+@pytest.mark.parametrize(
+    "array,expected",
+    [
+        ("[1, 2, 3]", 3),
+        ("[]::INTEGER[]", 0),
+        ("[1, NULL]", 2),
+        ("NULL::INTEGER[]", None),
+    ],
+)
+def test_duckdb_cardinality(mock_db, array, expected):
+    result = mock_db.cursor().execute(f"SELECT cardinality({array})").fetchone()
+    assert result == (expected,)
+
+
 def test_duckdb_to_utf8(mock_db):
     cursor = mock_db.cursor()
     hash_val = cursor.execute(
