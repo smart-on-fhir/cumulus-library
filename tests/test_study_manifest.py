@@ -704,4 +704,19 @@ def test_manifest_discovers_from_dir(tmp_path):
         with open(tmp_path / f"dir/{file}", "w") as f:
             f.write("\n")
     manifest = study_manifest.StudyManifest(tmp_path)
+
     assert set(manifest.get_file_list()) == set(["dir/one.sql", "dir/three.py", "dir/two.workflow"])
+
+
+def test_manifest_exits_on_missing_file(tmp_path):
+    conftest.write_toml(
+        tmp_path,
+        {
+            "study_prefix": "test",
+            "stages": {
+                "stage_one": [{"type": "build:serial", "files": ["not_here.sql"]}],
+            },
+        },
+    )
+    with pytest.raises(SystemExit):
+        study_manifest.StudyManifest(tmp_path)

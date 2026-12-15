@@ -324,9 +324,7 @@ class StudyManifest:
         elif not study_path.name.endswith(".toml"):  # pragma: no cover
             raise errors.CumulusLibraryError(f"{study_path} is not a valid toml file")
         config = self._read_toml(study_path, ManifestConfig)
-
         defined_stages = list(config.get("stages", {}).keys())
-
         if len(defined_stages) == 0:
             raise errors.StudyManifestParsingError(
                 f"{study_path} does not contain any stage definitions.\n"
@@ -358,8 +356,7 @@ class StudyManifest:
                     actions.append(self._format_action(action))
                     self._validate_action(action, study_path)
                     all_actions.append(action)
-            # We'll get the file list once to check for invalid file refs
-            self.get_file_list(stage)
+
             config["stages"][stage] = actions
 
         config["stages"]["all"] = [x for x in all_actions if not x.get("skip_by_default")]
@@ -368,6 +365,9 @@ class StudyManifest:
         # to finish setup and validation
         self._study_config = config
         self._study_path = study_path.parent
+
+        # We'll get the file list once to check for invalid file refs
+        self.get_file_list(stage)
 
         if dynamic_study_prefix := config.get("advanced_options", {}).get("dynamic_study_prefix"):
             self._study_prefix = self._run_dynamic_script(dynamic_study_prefix, options)
