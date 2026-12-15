@@ -638,7 +638,7 @@ class NlpNotePool:
         since = spent - self._spent_at_last_write.get(task_name, models.TokenStats())
         self._spent_at_last_write[task_name] = spent
         if not (prices := self.token_prices):
-            return ""  # local models, or prices we don't know
+            return "(no cost estimate available)"  # local models, or prices we don't know
         return f" (~${summary.calculate_cost(since, prices):,.2f} since last write)"
 
     def _get_next_parquet_path(self, task_name: str, task: workflow.NlpShared) -> cfs.FsPath:
