@@ -504,12 +504,8 @@ class StudyManifest:
                 # the aggregator is looking for the cube keyword, so we'll swap it out
                 export_type = "cube"
             for str_or_dict in action.get("tables", []):
-                if isinstance(str_or_dict, str):
-                    table = str_or_dict
-                    description = None
-                else:
-                    table = str_or_dict.get("name")
-                    description = str_or_dict.get("description")
+                table = str_or_dict.get("name")
+                description = str_or_dict.get("description", None)
                 if table.startswith(f"{self.get_study_prefix()}__"):
                     export_table_list.append(
                         ManifestExport(name=table, export_type=export_type, description=description)
