@@ -61,7 +61,7 @@ class DataDictionary(msgspec.Struct, forbid_unknown_fields=True, omit_defaults=T
 
 class ManifestExportTable(msgspec.Struct, forbid_unknown_fields=True, omit_defaults=True):
     name: str
-    description: str
+    description: str | None = None
 
 
 class ManifestAction(msgspec.Struct, forbid_unknown_fields=True, omit_defaults=True):
@@ -193,6 +193,19 @@ class StudyManifest:
         """Handles optional param coercion for actions"""
         if action.get("type") is None:
             action["type"] = "build:serial"
+        elif action["type"].startswith("export"):
+            formatted_tables = []
+            if tables := action.get("tables"):
+                for table in tables:
+                    if (
+                        isinstance(table, str)
+                        and not table.endswith(".toml")
+                        and not table.endswith(".workflow")
+                    ):
+                        formatted_tables.append({"name": table})
+                    else:
+                        formatted_tables.append(table)
+            action["tables"] = formatted_tables
         if action.get("label") is None and action.get("description") is not None:
             action["label"] = action["description"]
         return action
@@ -491,12 +504,8 @@ class StudyManifest:
                 # the aggregator is looking for the cube keyword, so we'll swap it out
                 export_type = "cube"
             for str_or_dict in action.get("tables", []):
-                if isinstance(str_or_dict, str):
-                    table = str_or_dict
-                    description = None
-                else:
-                    table = str_or_dict.get("name")
-                    description = str_or_dict.get("description")
+                table = str_or_dict.get("name")
+                description = str_or_dict.get("description", None)
                 if table.startswith(f"{self.get_study_prefix()}__"):
                     export_table_list.append(
                         ManifestExport(name=table, export_type=export_type, description=description)

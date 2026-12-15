@@ -84,7 +84,7 @@ tables = [
 type = "export:counts"
 [[stages.build_core]]
 tables = [
-    "core__meta_date",
-    "core__meta_version",
+    {"name"= "core__meta_date"},
+    {"name"= "core__meta_version"},
 ]
 type = "export:meta"
