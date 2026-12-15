@@ -308,6 +308,24 @@ def add_nlp_dev_config(parser: argparse.ArgumentParser) -> None:
         help='Override workflow\'s "select_by_table" values.',
     )
     group.add_argument(
+        "--nlp-estimate",
+        action="store_true",
+        help=(
+            "Calculates a worst-case cost estimate for the study's NLP workflows. "
+            "Reads and filters notes like a real run, but sends nothing to the model "
+            "and writes nothing. Requires --nlp-response-avg-token-size."
+        ),
+    )
+    group.add_argument(
+        "--nlp-response-avg-token-size",
+        type=int,
+        metavar="TOKENS",
+        help=(
+            "Average output tokens per NLP response, for --nlp-estimate. Every considered note "
+            "is assumed to get a response of this size."
+        ),
+    )
+    group.add_argument(
         "--mlflow",
         action="store_true",
         help=(

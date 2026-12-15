@@ -219,6 +219,47 @@ def build_matching_files(
     )
 
 
+def estimate_nlp_cost(
+    config: base_utils.StudyConfig,
+    manifest: study_manifest.StudyManifest,
+    *,
+    notes: note_utils.NoteSource,
+    nlp_config: note_utils.NlpConfig,
+) -> list:
+    """
+    Prints a worst-case cost estimate for each NLP workflow in a study, without running them.
+
+    Only the NLP workflows in the stage are visited. Nothing is cleaned, built, or written, so
+    any select_by_table tables must already exist from an earlier build.
+
+    :param config: a StudyConfig object
+    :param manifest: a StudyManifest object
+    :keyword notes: Source to read notes from
+    :keyword nlp_config: NLP config options from command line
+    :returns: one NlpEstimate per NLP workflow, in manifest order
+    """
+    estimates = []
+    for file in manifest.get_file_list(config.stage):
+        if not (file.endswith(".toml") or file.endswith(".workflow")):
+            continue
+        toml_path = pathlib.Path(f"{manifest._study_path}/{file}")
+        with open(toml_path, "rb") as f:
+            if tomllib.load(f).get("config_type") != "nlp":
+                continue
+        rich.print(f"\nEstimating NLP cost for {file}...")
+        builder = nlp_builder.NlpBuilder(
+            manifest=manifest,
+            toml_config_path=toml_path,
+            notes=notes,
+            nlp_config=nlp_config,
+        )
+        estimates.append(builder.estimate_cost(config))
+
+    if not estimates:
+        rich.print(f"No NLP workflows found in stage '{config.stage}' to estimate.")
+    return estimates
+
+
 def run_protected_table_builder(
     config: base_utils.StudyConfig,
     manifest: study_manifest.StudyManifest,

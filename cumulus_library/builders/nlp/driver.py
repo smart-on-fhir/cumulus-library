@@ -13,7 +13,14 @@ import pydantic
 import rich
 
 from cumulus_library import base_utils, databases, errors, note_utils
-from cumulus_library.builders.nlp import caching, dispatch, models, pydantic_primitives, workflow
+from cumulus_library.builders.nlp import (
+    caching,
+    dispatch,
+    models,
+    pydantic_primitives,
+    summary,
+    workflow,
+)
 
 ESCAPED_WHITESPACE = re.compile(r"(\\\s)+")
 PARQUET_PATTERN = re.compile(r"nlp\.([0-9]+)\.parquet")
@@ -61,7 +68,8 @@ def run_nlp(
 
     # Loop through every note and add to the note pool for NLP processing
     pool = NlpNotePool(nlp_config, db=db, tables=tables)
-    pool.prepare(notes)
+
+    pool.prepare(notes, filters)
     for note_res in notes.progress_iter("Running NLP..."):
         stats.available += 1
 
@@ -182,6 +190,22 @@ def get_output_path_for_task(
     return cfs.FsPath(cache_root, "nlp", prefix, upload_name)
 
 
+def render_prompt(task: workflow.NlpTask, text: str) -> tuple[str, str]:
+    """
+    Fills a task's prompt templates in for one note, returning (system, user) prompts.
+
+    Shared by the real run and the cost estimate, so the estimate counts exactly what we send.
+    """
+    schema = task.response_schema.model_json_schema()
+    system = task.system_prompt or ""
+    system = system.replace("%JSON-SCHEMA%", json.dumps(schema))
+
+    user = task.user_prompt or "%CLINICAL-NOTE%"
+    user = user.replace("%CLINICAL-NOTE%", text)
+
+    return system, user
+
+
 ### Internal driver API to help manage the process
 
 
@@ -220,6 +244,9 @@ class NlpNotePool:
         # (a cache miss) and by the batch path (responses the batch fetched), so it is accurate
         # either way. Cached notes are whatever is left over from got_response.
         self.fresh_calls: dict[str, int] = {}
+        # task_name -> token_stats_by_table[task_name] as of that table's last parquet write, so
+        # each "Wrote" line can report what was spent since the one before it.
+        self._spent_at_last_write: dict[str, models.TokenStats] = {}
 
         if nlp_config.use_batching and len(nlp_config.azure_deployments) > 1:
             # Batch IDs are cached under a single per-provider key, so several deployments
@@ -276,7 +303,11 @@ class NlpNotePool:
                     refs[i] = cfs.anon_ref(ref, self._config.salt)
         return refs
 
-    def prepare(self, notes: note_utils.NoteSource) -> None:
+    def prepare(self, notes: note_utils.NoteSource, filters: list[cfs.NoteFilter]) -> None:
+        """
+        Runs the batch phase, if batching.
+        filters holds one NoteFilter per table, in order.
+        """
         # In batching mode, we need to do some preparations.
         # Namely, we (a) have to resume any previous batches.
         # And (b) we need to send our own (new) batches off.
@@ -289,7 +320,7 @@ class NlpNotePool:
 
         if self._config.use_batching:
             self._resume_existing_batches()
-            self._create_new_batches(notes)
+            self._create_new_batches(notes, filters)
 
     def add_note(self, task_name: str, note_res: dict, text: str) -> None:
         """Queues a note for NLP.
@@ -314,15 +345,18 @@ class NlpNotePool:
             try:
                 if result.error is not None:
                     raise result.error
+                # Attribute this call's spend to the table that asked for it.
+                # Cache hits carry no usage, which is right - they cost nothing.
+                # Do this before _add_response: the tokens are spent even if handling the answer
+                # fails, and if this note completes a chunk, its cost belongs in that chunk's
+                # "Wrote" line rather than the next one.
+                if usage := result.response.usage:
+                    previous = self.token_stats_by_table.get(task_name, models.TokenStats())
+                    self.token_stats_by_table[task_name] = previous + usage
                 task = self._tables[task_name]
                 self._add_response(task_name, task, note_res, text, result.response)
                 if not result.response.from_cache:
                     self.fresh_calls[task_name] = self.fresh_calls.get(task_name, 0) + 1
-                # Attribute this call's spend to the table that asked for it.
-                # Cache hits carry no usage, which is right - they cost nothing.
-                if usage := result.response.usage:
-                    previous = self.token_stats_by_table.get(task_name, models.TokenStats())
-                    self.token_stats_by_table[task_name] = previous + usage
             except Exception as exc:
                 # Covers both a failed request and a failed write of the chunk this note
                 # happened to complete. One bad note never stops the rest of the run.
@@ -353,13 +387,7 @@ class NlpNotePool:
         return f"{self._config.target}__{task_name}_v{task.version}_{self._model.MODEL_ID}"
 
     def _make_prompt(self, task_name: str, task: workflow.NlpTask, text: str) -> models.Prompt:
-        schema = task.response_schema.model_json_schema()
-        system = task.system_prompt or ""
-        system = system.replace("%JSON-SCHEMA%", json.dumps(schema))
-
-        user = task.user_prompt or "%CLINICAL-NOTE%"
-        user = user.replace("%CLINICAL-NOTE%", text)
-
+        system, user = render_prompt(task, text)
         return models.Prompt(
             system=system,
             user=user,
@@ -439,11 +467,15 @@ class NlpNotePool:
                     ),
                 )
 
-    def _create_new_batches(self, notes: note_utils.NoteSource) -> None:
+    def _create_new_batches(
+        self, notes: note_utils.NoteSource, filters: list[cfs.NoteFilter]
+    ) -> None:
         table_batches = {}  # task_name -> set[batch_id]
         cache_dir = self._cache_dir()
 
-        # Feed every note into the provider
+        # Feed every note that passes a table's filters into the provider. This must apply the
+        # same filters as the note loop in run_nlp(): every batched prompt is billed, but that
+        # loop only reads back the notes that pass, so anything else would be paid for unused.
         with tempfile.TemporaryDirectory() as tmp_dir:
             for note_res in notes.progress_iter("Creating batches..."):
                 try:
@@ -451,7 +483,11 @@ class NlpNotePool:
                 except Exception:  # noqa: S112
                     continue
 
-                for task_name, task in self._tables.items():
+                for (task_name, task), note_filter in zip(
+                    self._tables.items(), filters, strict=True
+                ):
+                    if not note_filter(note_res, text=text):
+                        continue
                     prompt = self._make_prompt(task_name, task, text)
                     batch_ids = table_batches.setdefault(task_name, set())
                     batch_ids.add(self._provider.add_to_batch(prompt, tmp_dir))
@@ -588,7 +624,22 @@ class NlpNotePool:
                 _add_upload_refs_for_task(self._config, task_name, task, self._db, rows)
                 rich.print(
                     f"Wrote {len(rows)} to table {task_name}: {base_utils.get_utc_datetime()}"
+                    f"{self._cost_since_last_write(task_name)}"
                 )
+
+    def _cost_since_last_write(self, task_name: str) -> str:
+        """
+        A suffix for a "Wrote" line: what this table spent since its previous write, if priced.
+
+        In batch mode, the first write for a table includes the whole batch's spend, since the
+        batch is paid for before any of its notes are written.
+        """
+        spent = self.token_stats_by_table.get(task_name, models.TokenStats())
+        since = spent - self._spent_at_last_write.get(task_name, models.TokenStats())
+        self._spent_at_last_write[task_name] = spent
+        if not (prices := self.token_prices):
+            return "(no cost estimate available)"  # local models, or prices we don't know
+        return f" (~${summary.calculate_cost(since, prices):,.2f} since last write)"
 
     def _get_next_parquet_path(self, task_name: str, task: workflow.NlpShared) -> cfs.FsPath:
         folder = get_output_path_for_task(self._config, task_name, task, self._db)

@@ -86,6 +86,45 @@ def test_select_by_table_fails_without_nlp_subtask():
     os.environ,
     clear=True,
 )
+@pytest.mark.parametrize(
+    "extra_args,match",
+    [
+        (["--nlp-estimate"], "--nlp-estimate requires --nlp-response-avg-token-size"),
+        (["--nlp-response-avg-token-size", "100"], "can only be used together with --nlp-est"),
+        (
+            ["--nlp-estimate", "--nlp-response-avg-token-size", "0"],
+            "must be a non-zero positive number",
+        ),
+        # the following tests are a bit of a hack, but they validate that the estimate flag
+        # cannot be used with any of the other flags that would cause a build to run
+        *[
+            (
+                ["--nlp-estimate", "--nlp-response-avg-token-size", "100", *flag],
+                f"cannot be used together with {flag[0]}",
+            )
+            for flag in (["--builder", "x"], ["--continue", "x"], ["--prepare"])
+        ],
+    ],
+)
+def test_nlp_estimate_arg_validation(extra_args, match):
+    with pytest.raises(SystemExit, match=match):
+        cli.main(cli_args=["build", "-t", "core", "--dev", *extra_args])
+
+
+@mock.patch.dict(
+    os.environ,
+    clear=True,
+)
+def test_nlp_estimate_requires_dev_mode(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(cli_args=["build", "-t", "core", "--nlp-estimate"])
+    assert "unrecognized arguments: --nlp-estimate" in capsys.readouterr().err
+
+
+@mock.patch.dict(
+    os.environ,
+    clear=True,
+)
 @mock.patch("json.load")
 @pytest.mark.parametrize(
     "args,raises,expected",

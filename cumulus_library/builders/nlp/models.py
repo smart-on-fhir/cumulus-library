@@ -72,6 +72,16 @@ class TokenStats:
             output_tokens=self.output_tokens + other.output_tokens,
         )
 
+    def __sub__(self, other: "TokenStats") -> "TokenStats":
+        return TokenStats(
+            new_input_tokens=self.new_input_tokens - other.new_input_tokens,
+            cache_read_input_tokens=self.cache_read_input_tokens - other.cache_read_input_tokens,
+            cache_written_input_tokens=(
+                self.cache_written_input_tokens - other.cache_written_input_tokens
+            ),
+            output_tokens=self.output_tokens - other.output_tokens,
+        )
+
 
 @dataclasses.dataclass
 class PromptResponse:
@@ -957,7 +967,6 @@ class Model:
         )
 
     def __init__(self, config: note_utils.NlpConfig, *, deployment: str | None = None):
-        self.prices = None
         self.max_batch_count = config.chunksize
         # Which endpoint this instance talks to. The worker pool builds one Model per
         # deployment and passes it in explicitly; direct callers get the first configured one.
@@ -978,7 +987,6 @@ class Model:
                 supports_temperature=self.AZURE_TEMPERATURE,
                 deployment=self.deployment,
             )
-            self.prices = self.AZURE_PRICES
 
         elif config.provider == "bedrock":
             if not self.BEDROCK_ID:
@@ -997,7 +1005,6 @@ class Model:
                 batch_s3_uri=config.bedrock_batch_s3_uri,
                 batch_role_arn=config.bedrock_batch_role,
             )
-            self.prices = self.BEDROCK_PRICES
 
         else:
             if not self.COMPOSE_ID:
@@ -1009,10 +1016,27 @@ class Model:
                 self.VLLM_INFO[2],
             )
 
-        if self.provider.supports_batches and config.use_batching and self.prices:
+        self.prices = self.prices_for(config.provider, use_batching=config.use_batching)
+
+    @classmethod
+    def prices_for(cls, provider: str | None, *, use_batching: bool = False) -> TokenPrices | None:
+        """The prices this model is billed at on a provider, or None if we don't know them.
+
+        A classmethod, so that cost estimation can look prices up without building a model
+        (which checks credentials and makes a live request).
+        """
+        if provider == "azure":
+            prices, batches = cls.AZURE_PRICES, cls.AZURE_BATCHES
+        elif provider == "bedrock":
+            prices, batches = cls.BEDROCK_PRICES, cls.BEDROCK_BATCHES
+        else:
+            return None  # local models cost nothing per-token
+
+        if prices and use_batching and batches:
             # Currently, both Azure and Bedrock charge 50% for batch mode.
             # (Copy rather than edit in place - the prices object is shared at the class level.)
-            self.prices = dataclasses.replace(self.prices, multiplier=0.5)
+            prices = dataclasses.replace(prices, multiplier=0.5)
+        return prices
 
     @staticmethod
     def _check_bedrock_batch_config(config: note_utils.NlpConfig) -> None:
@@ -1310,13 +1334,18 @@ def create_model(config: note_utils.NlpConfig, *, deployment: str | None = None)
 
     :keyword deployment: which Azure deployment to talk to (defaults to the first configured)
     """
-    if not config.model:
+    instance = get_model_class(config.model)(config, deployment=deployment)
+    instance.post_init_check()
+    return instance
+
+
+def get_model_class(model_id: str | None) -> type[Model]:
+    """Looks up a model class by its CLI ID, without instantiating (or contacting) it."""
+    if not model_id:
         raise errors.CumulusLibraryError("An NLP model ID must be provided (using --nlp-model).")
 
     for model in _MODELS:
-        if config.model == model.MODEL_ID:
-            instance = model(config, deployment=deployment)
-            instance.post_init_check()
-            return instance
+        if model_id == model.MODEL_ID:
+            return model
 
-    raise errors.CumulusLibraryError(f"Unknown NLP model ID '{config.model}'")
+    raise errors.CumulusLibraryError(f"Unknown NLP model ID '{model_id}'")
