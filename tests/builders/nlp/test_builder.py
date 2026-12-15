@@ -624,6 +624,7 @@ def test_write_lines_omit_cost_without_prices(mock_client, tmp_path, mock_db_con
 
     assert output.count("Wrote 1 to table task:") == 1
     assert "since last write" not in output
+    assert output.count("(no cost estimate available)") == 1
 
 
 @mock.patch("openai.OpenAI")
