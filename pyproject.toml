@@ -15,7 +15,7 @@ dependencies = [
     "platformdirs",
     "pydantic >= 2",
     "pyarrow >= 11.0",
-    "pyathena <= 3.15, >3",
+    "pyathena > 3, <= 5.0.0",
     "pytablewriter >= 1.2",
     "requests >= 2.28",
     "rich >= 13.2",
