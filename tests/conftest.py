@@ -151,10 +151,9 @@ def mock_files(path, toml_dict) -> pathlib.Path:
     """
     for stage in toml_dict["stages"].values():
         for action in stage:
-            if files := action.get("files"):
-                for file in files:
-                    with open(path / file, "w") as f:
-                        f.write("\n")
+            for file in action.get("files", []):
+                with open(path / file, "w") as f:
+                    f.write("\n")
 
 
 def date_to_epoch(year: int, month: int, day: int) -> int:
