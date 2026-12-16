@@ -143,7 +143,7 @@ def write_toml(path, toml_dict, filename="manifest.toml") -> pathlib.Path:
     return path / filename
 
 
-def mock_files(path, toml_dict) -> pathlib.Path:
+def mock_files(path, toml_dict) -> None:
     """Mocks tables specified in a manifest
 
     This in intended for cases where you don't actually care about the
