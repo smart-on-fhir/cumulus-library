@@ -462,25 +462,19 @@ class StudyManifest:
         root_path = self._study_path
         for item in files_or_dirs:
             found_files = []
-            try:
-                if not any([item.endswith(x) for x in VALID_SUFFIXES]):
-                    for path in (root_path / f"{item}/").rglob("*"):
-                        if path.suffix in VALID_SUFFIXES and path.name != "manifest.toml":
-                            found_files.append(str(path).replace(f"{self._study_path!s}/", ""))
-                    if len(found_files) == 0:
-                        raise errors.StudyManifestParsingError
-                    else:
-                        files = files + found_files
-                else:
-                    if (root_path / item).exists():
-                        files.append(item)
-                    else:
-                        raise errors.StudyManifestParsingError
-            except errors.StudyManifestParsingError:
+            if not any([item.endswith(x) for x in VALID_SUFFIXES]):
+                for path in (root_path / f"{item}/").rglob("*"):
+                    if path.suffix in VALID_SUFFIXES and path.name != "manifest.toml":
+                        found_files.append(str(path).replace(f"{self._study_path!s}/", ""))
+            elif (root_path / item).exists():
+                found_files = [item]
+
+            if len(found_files) == 0:
                 raise errors.StudyManifestParsingError(
                     f"Study {self._study_prefix} references {item}, but no files were found. "
                     "Please check your manifest configuration."
                 )
+            files += found_files
         return files
 
     def materialize_counts_builder_exports(self, stage_name: str = "all"):
