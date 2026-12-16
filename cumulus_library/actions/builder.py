@@ -140,7 +140,7 @@ def build_study(
                     parallel=parallel,
                     query_count=query_count,
                 )
-            else:
+            else:  # pragma: no cover
                 raise errors.StudyManifestParsingError(f"Unexpected filetype in manifest: {file}")
             for query in queries:
                 _check_query_for_errors(config, manifest, query, file, nlp_prefix_allowed)
