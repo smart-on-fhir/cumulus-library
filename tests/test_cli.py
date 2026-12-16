@@ -746,8 +746,8 @@ def test_cli_stats_rebuild(tmp_path):
     - that a results table is :not: created on the second run
     - that a results table is created when we explicitly ask for one with a CLI flag
     """
-
     cli.main(cli_args=duckdb_args(["build", "-t", "core"], tmp_path, stats=True))
+
     arg_list = [
         "build",
         "-s",

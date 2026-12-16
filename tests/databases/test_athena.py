@@ -254,13 +254,14 @@ def test_dedicated_schema_namespacing(tmp_path):
                 {
                     "type": "build:serial",
                     "description": "action 1",
-                    "files": ["foo", "bar"],
+                    "files": ["foo.sql", "bar.sql"],
                 },
             ],
         },
         "advanced_options": {"dedicated_schema": "foo"},
     }
     conftest.write_toml(tmp_path, manifest_dict)
+    conftest.mock_files(tmp_path, manifest_dict)
     manifest = study_manifest.StudyManifest(tmp_path)
     query = "CREATE TABLE foo__bar"
     result = base_utils.update_query_if_schema_specified(query, manifest)

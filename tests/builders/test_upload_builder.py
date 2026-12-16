@@ -74,7 +74,7 @@ def test_bad_datasource(mock_cache, mock_db_config, tmp_path):
         tmp_path,
         {
             "study_prefix": "study",
-            "stages": {"default": [{"files": ["a.csv"]}]},
+            "stages": {"default": [{"files": ["workflow.toml"]}]},
         },
         filename="manifest.toml",
     )

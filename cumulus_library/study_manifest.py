@@ -477,7 +477,7 @@ class StudyManifest:
                     else:
                         raise errors.StudyManifestParsingError
             except errors.StudyManifestParsingError:
-                sys.exit(
+                raise errors.StudyManifestParsingError(
                     f"Study {self._study_prefix} references {item}, but no files were found. "
                     "Please check your manifest configuration."
                 )

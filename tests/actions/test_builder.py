@@ -247,9 +247,8 @@ def test_invalid_file_in_manifest(mock_db_config, tmp_path):
         "stages": {"stage_1": [{"files": ["data.nsf"], "type": "build:serial"}]},
     }
     conftest.write_toml(tmp_path, manifest_dict, "manifest.toml")
-    manifest = study_manifest.StudyManifest(tmp_path)
-    with pytest.raises(SystemExit):
-        builder.build_study(mock_db_config, manifest)
+    with pytest.raises(errors.StudyManifestParsingError):
+        study_manifest.StudyManifest(tmp_path)
 
 
 def test_invalid_stage(mock_db_config, tmp_path):
