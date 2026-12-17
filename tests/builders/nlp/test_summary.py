@@ -9,7 +9,7 @@ import re
 from unittest import mock
 
 from cumulus_library import note_utils
-from cumulus_library.builders.nlp import models, summary
+from cumulus_library.builders.nlp import models, providers, run_stats, summary
 from tests import nlp_utils
 from tests.nlp_utils import add_doc
 
@@ -17,7 +17,7 @@ from tests.nlp_utils import add_doc
 def make_stats(*, available: int = 3, had_text: int = 3, **per_table: list[int]):
     """Builds an NlpStats, sized by whichever per-table lists are given."""
     size = len(next(iter(per_table.values()), []))
-    stats = models.NlpStats(size)
+    stats = run_stats.NlpStats(size)
     stats.available = available
     stats.had_text = had_text
     for field, values in per_table.items():
@@ -132,7 +132,7 @@ def test_filtered_out_warning_says_where_the_notes_went():
 
 def test_token_stats_hide_cache_writes_when_unused():
     stats = make_stats(considered=[1])
-    stats.token_stats = models.TokenStats(new_input_tokens=14, output_tokens=10)
+    stats.token_stats = providers.TokenStats(new_input_tokens=14, output_tokens=10)
 
     output = render(summary.print_token_stats, stats)
 
@@ -145,7 +145,7 @@ def test_token_stats_hide_cache_writes_when_unused():
 
 def test_token_stats_show_cache_writes_and_cost():
     stats = make_stats(considered=[1])
-    stats.token_stats = models.TokenStats(
+    stats.token_stats = providers.TokenStats(
         new_input_tokens=1_000, cache_written_input_tokens=500, output_tokens=1_000
     )
     stats.token_prices = models.TokenPrices(

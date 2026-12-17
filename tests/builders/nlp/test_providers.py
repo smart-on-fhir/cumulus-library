@@ -12,7 +12,7 @@ import pydantic
 import pytest
 
 from cumulus_library import errors
-from cumulus_library.builders.nlp import models
+from cumulus_library.builders.nlp import providers
 from tests import nlp_utils
 from tests.nlp_utils import read_rows
 
@@ -355,7 +355,7 @@ def test_bedrock_client_errors_are_wrapped_unless_throttled(mock_client, code, w
     mock_client.return_value.converse.side_effect = botocore.exceptions.ClientError(
         {"Error": {"Code": code, "Message": "nope"}}, "Converse"
     )
-    provider = models.BedrockProvider("test-model")
+    provider = providers.BedrockProvider("test-model")
 
     class Answer(pydantic.BaseModel):
         ignored: str | None = None

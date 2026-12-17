@@ -13,7 +13,7 @@ import types
 from collections.abc import Iterator
 
 from cumulus_library import base_utils, errors
-from cumulus_library.builders.nlp import models, workflow
+from cumulus_library.builders.nlp import run_stats, workflow
 from cumulus_library.note_utils import NlpConfig
 
 EXPERIMENT_DEFAULT = "cumulus-library-nlp-dev"
@@ -131,7 +131,7 @@ class MlflowTracker:
             self._mlflow.end_run()
             self._log_setup(task_name, task)
 
-    def finish(self, stats: models.NlpStats) -> None:
+    def finish(self, stats: run_stats.NlpStats) -> None:
         """Logs the numbers from a completed pass and closes every run."""
         self._end = base_utils.get_utc_datetime()
         for task_name in self._tables:
@@ -201,7 +201,7 @@ class MlflowTracker:
             client.log_text(run_id, user_prompt, "prompts/user_prompt.txt")
             client.log_text(run_id, json.dumps(schema, indent=2), "prompts/response_schema.json")
 
-    def _log_results(self, task_name: str, stats: models.NlpStats) -> None:
+    def _log_results(self, task_name: str, stats: run_stats.NlpStats) -> None:
         client = self._mlflow.MlflowClient()
         run_id = self._run_ids[task_name]
         index = list(self._tables).index(task_name)

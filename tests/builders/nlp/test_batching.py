@@ -16,8 +16,8 @@ import openai
 import pytest
 
 from cumulus_library import errors, note_utils
-from cumulus_library.builders.nlp import models
-from cumulus_library.builders.nlp.models import OpenAIProvider
+from cumulus_library.builders.nlp import models, providers
+from cumulus_library.builders.nlp.providers import OpenAIProvider
 from tests import nlp_utils
 from tests.nlp_utils import add_dxr, read_rows
 
@@ -131,7 +131,7 @@ def test_batch_tokens_are_attributed_to_their_table(
 
     # The invariant that catches attribution drift: the parts equal the whole.
     assert stats.token_stats.new_input_tokens == 19
-    per_table = models.sum_token_stats(stats.token_stats_by_table.values())
+    per_table = providers.sum_token_stats(stats.token_stats_by_table.values())
     assert per_table == stats.token_stats
 
 
@@ -466,7 +466,7 @@ def s3_batch_files() -> set[cfs.FsPath]:
     return batch_root.ls(include_dirs=False, recursive=True)
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch("boto3.client")
 def test_bedrock_batching_happy_path(mock_client, tmp_path, mock_db_config, note_source, mock_s3):
     workflow_path = nlp_utils.basic_workflow(tmp_path)
@@ -515,10 +515,10 @@ def test_bedrock_batching_happy_path(mock_client, tmp_path, mock_db_config, note
     assert stats.from_cache[0] == 0
     assert stats.token_stats.new_input_tokens == 43
     assert stats.token_stats.output_tokens == 44
-    assert models.sum_token_stats(stats.token_stats_by_table.values()) == stats.token_stats
+    assert providers.sum_token_stats(stats.token_stats_by_table.values()) == stats.token_stats
     assert stats.token_prices.multiplier == 0.5
-    # And the discount didn't leak into the shared, class-level prices
-    assert models.ClaudeSonnet45Model.BEDROCK_PRICES.multiplier == 1
+    # And the discount didn't leak into the shared catalog prices
+    assert models.bedrock.MODELS["claude-sonnet45"].prices.multiplier == 1
 
     # S3 copies (which hold note text) are cleaned up, and nothing is left to resume
     assert s3_batch_files() == set()
@@ -526,7 +526,7 @@ def test_bedrock_batching_happy_path(mock_client, tmp_path, mock_db_config, note
     assert json.loads(metadata_path.read_text()) == {"batches-bedrock": []}
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch("boto3.client")
 def test_bedrock_batching_multiple_tables(
     mock_client, tmp_path, mock_db_config, note_source, mock_s3
@@ -563,7 +563,7 @@ def test_bedrock_batching_multiple_tables(
     assert builder.stats.from_model == [1, 1]
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch("boto3.client")
 def test_bedrock_batching_applies_note_filters(mock_client, tmp_path, mock_db_config, mock_s3):
     """Only notes that pass a table's filters get batched - every batched prompt is billed"""
@@ -599,8 +599,8 @@ def test_bedrock_batching_applies_note_filters(mock_client, tmp_path, mock_db_co
     assert builder.stats.from_model == [1, 3]
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MAX_BATCH_COUNT", 2)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MAX_BATCH_COUNT", 2)
 @mock.patch("boto3.client")
 def test_bedrock_splitting_batch(mock_client, tmp_path, mock_db_config, mock_s3):
     workflow_path = nlp_utils.basic_workflow(tmp_path)
@@ -646,7 +646,7 @@ def test_bedrock_batch_under_minimum_goes_live(
     assert builder.stats.got_response[0] == 1
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch("time.sleep", new=lambda x: None)
 @mock.patch("boto3.client")
 def test_bedrock_batching_errors(mock_client, tmp_path, mock_db_config, note_source, mock_s3):
@@ -742,7 +742,7 @@ def test_bedrock_resume_batching(mock_client, tmp_path, mock_db_config, note_sou
     assert s3_batch_files() == set()
 
 
-@mock.patch.object(models.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
+@mock.patch.object(providers.BedrockProvider, "BEDROCK_MIN_BATCH_COUNT", 1)
 @mock.patch("boto3.client")
 def test_bedrock_batch_create_failure_cleans_up(
     mock_client, tmp_path, mock_db_config, note_source, mock_s3

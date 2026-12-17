@@ -9,16 +9,16 @@ can be tested by handing it an NlpStats directly.
 import rich
 import rich.table
 
-from cumulus_library.builders.nlp import models
+from cumulus_library.builders.nlp import models, providers, run_stats
 
 
-def print_summary(stats: models.NlpStats, *, names: list[str]) -> None:
+def print_summary(stats: run_stats.NlpStats, *, names: list[str]) -> None:
     """Prints the note counts, any warnings about them, and the token usage."""
     print_note_stats(stats, names=names)
     print_token_stats(stats)
 
 
-def print_note_stats(stats: models.NlpStats, *, names: list[str]) -> None:
+def print_note_stats(stats: run_stats.NlpStats, *, names: list[str]) -> None:
     """Prints where every note went, per table, followed by warnings about anything missing.
 
     :param names: the table names, in the same order as the per-table lists in stats
@@ -44,7 +44,7 @@ def print_note_stats(stats: models.NlpStats, *, names: list[str]) -> None:
     _print_stuck_warning(stats)
 
 
-def print_token_stats(stats: models.NlpStats) -> None:
+def print_token_stats(stats: run_stats.NlpStats) -> None:
     """Prints the pooled token usage, and an estimated cost when the model has prices."""
     tokens = stats.token_stats
     rich.print("\n Token usage:")
@@ -66,7 +66,7 @@ def print_token_stats(stats: models.NlpStats) -> None:
     rich.get_console().print(table)
 
 
-def calculate_cost(tokens: models.TokenStats, prices: models.TokenPrices) -> float:
+def calculate_cost(tokens: providers.TokenStats, prices: models.TokenPrices) -> float:
     """Dollars spent on these tokens at these prices."""
     cost = (
         tokens.new_input_tokens * prices.new_input_tokens
@@ -92,7 +92,7 @@ def _print_warning(message: str) -> None:
     rich.get_console().print(f"\n 🚨[bold red] WARNING:[/] {message}", highlight=False)
 
 
-def _print_no_notes_warning(stats: models.NlpStats) -> bool:
+def _print_no_notes_warning(stats: run_stats.NlpStats) -> bool:
     """
     Calls out a run that never saw any usable notes, which otherwise looks like a fast run.
 
@@ -115,7 +115,7 @@ def _print_no_notes_warning(stats: models.NlpStats) -> bool:
     return False
 
 
-def _print_filtered_out_warning(stats: models.NlpStats, *, names: list[str]) -> None:
+def _print_filtered_out_warning(stats: run_stats.NlpStats, *, names: list[str]) -> None:
     """Calls out tasks whose filters matched nothing, with where the other notes went."""
     no_text = stats.available - stats.had_text
     for idx, name in enumerate(names):
@@ -129,7 +129,7 @@ def _print_filtered_out_warning(stats: models.NlpStats, *, names: list[str]) -> 
         )
 
 
-def _print_failed_warning(stats: models.NlpStats, *, names: list[str]) -> None:
+def _print_failed_warning(stats: run_stats.NlpStats, *, names: list[str]) -> None:
     """Calls out tasks with notes that failed, which otherwise only show up as log lines.
 
     The count includes throttled and stuck notes, which get their own, more specific
@@ -147,7 +147,7 @@ def _print_failed_warning(stats: models.NlpStats, *, names: list[str]) -> None:
         )
 
 
-def _print_throttle_warning(stats: models.NlpStats) -> None:
+def _print_throttle_warning(stats: run_stats.NlpStats) -> None:
     """Calls out notes we abandoned to rate limiting, which otherwise leave a silent gap.
 
     A throttled run still produces a table, just an incomplete one, so this needs to be
@@ -164,7 +164,7 @@ def _print_throttle_warning(stats: models.NlpStats) -> None:
     )
 
 
-def _print_stuck_warning(stats: models.NlpStats) -> None:
+def _print_stuck_warning(stats: run_stats.NlpStats) -> None:
     """Calls out notes abandoned because their worker stopped responding."""
     if not stats.stuck_dropped:
         return

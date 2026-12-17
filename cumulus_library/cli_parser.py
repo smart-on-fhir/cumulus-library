@@ -4,6 +4,9 @@ import argparse
 import sys
 import tomllib
 
+# Plain data (it imports no provider SDKs), so the parser can list model IDs from it
+from cumulus_library.builders.nlp import models
+
 # Functions for arguments used by more than one sub-command
 
 
@@ -193,23 +196,7 @@ def add_nlp_config(parser: argparse.ArgumentParser, dev: bool = False) -> None:
     group = parser.add_argument_group("NLP config")
     group.add_argument(
         "--nlp-model",
-        choices=[
-            "claude-haiku55",
-            "claude-sonnet45",
-            "claude-sonnet46",
-            "claude-sonnet55",
-            "claude-opus48",
-            "claude-opus55",
-            "gpt-oss-120b",
-            "gpt35",
-            "gpt4",
-            "gpt4o",
-            "gpt5",
-            "gpt54",
-            "gpt54-mini",
-            "gpt54-nano",
-            "llama4-scout",
-        ],
+        choices=models.model_ids(),
         help="Which model to use for NLP (must be provided when using NLP)",
     )
     group.add_argument(

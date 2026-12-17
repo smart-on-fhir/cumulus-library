@@ -1,4 +1,5 @@
-"""Dispatches NLP prompts across endpoints, on a bounded set of worker threads.
+"""
+Dispatches NLP prompts across endpoints, on a bounded set of worker threads.
 
 This module spreads those requests over a fixed number of worker threads, each pinned to
 one endpoint (an Azure deployment, or the single endpoint that Bedrock and local vLLM offer).
@@ -18,7 +19,7 @@ import threading
 import time
 
 from cumulus_library import note_utils
-from cumulus_library.builders.nlp import models
+from cumulus_library.builders.nlp import model_client, models, providers
 
 # Base wait when a server rate-limits us without saying for how long. This doubles with each
 # attempt (2s, 4s, 8s, 16s), so an endpoint that keeps throttling us keeps easing off rather
@@ -28,7 +29,7 @@ DEFAULT_COOLDOWN_SECONDS = 2
 # own backoff stays well under this, so in practice only a server request can reach it.
 MAX_COOLDOWN_SECONDS = 60
 # How many times to re-issue a single note that keeps getting rate limited. This is on top of
-# the retries the client SDKs already do internally (see models.MAX_RETRIES).
+# the retries the client SDKs already do internally (see providers.MAX_RETRIES).
 MAX_THROTTLE_RETRIES = 3
 # Past this many workers we warn the user, but we do not stop them: the right ceiling depends
 # on the endpoint, and each worker is a thread (plus a buffered note), so very high values
@@ -67,7 +68,7 @@ class Endpoint:
     Tracks lock state, cooldown, and the model object that actually issues requests.
     """
 
-    def __init__(self, model: models.Model, name: str):
+    def __init__(self, model: model_client.Model, name: str):
         self.model = model
         self.name = name
         # Wall clock (monotonic) before which no worker should send to this endpoint. Set by
@@ -102,7 +103,7 @@ class Endpoint:
             # backoff is ours to cap, and saying so would just be confusing.
             if from_server and not self.warned_about_cap:
                 self.warned_about_cap = True
-                models.print_error(
+                providers.print_error(
                     f"NLP server '{self.name}' asked us to wait {seconds:,.0f}s before "
                     f"retrying, which is longer than this run will wait. Capping at "
                     f"{MAX_COOLDOWN_SECONDS}s - expect more rate limiting as a result."
@@ -116,7 +117,7 @@ class Endpoint:
 @dataclasses.dataclass
 class _WorkItem:
     future: concurrent.futures.Future
-    prompt: models.Prompt
+    prompt: providers.Prompt
     # Opaque payload handed straight back to the caller alongside the response, so the driver
     # can remember which note and table a result belongs to without us knowing about either.
     context: object
@@ -131,7 +132,7 @@ class Result:
     """
 
     context: object
-    response: models.PromptResponse | None = None
+    response: providers.PromptResponse | None = None
     error: Exception | None = None
 
 
@@ -151,7 +152,7 @@ class PromptDispatcher:
         self.endpoints = self._create_endpoints(nlp_config)
         self.concurrency = max(1, nlp_config.concurrency)
         if self.concurrency > WARN_CONCURRENCY:
-            models.print_error(
+            providers.print_error(
                 f"Warning: --nlp-concurrency={self.concurrency} is over {WARN_CONCURRENCY}. "
                 f"Proceeding anyway, but this starts {self.concurrency} threads and may "
                 f"exhaust memory or trigger heavy rate limiting."
@@ -193,27 +194,27 @@ class PromptDispatcher:
         """Builds one model per endpoint, validating each as we go.
 
         Workers sharing an endpoint share its model: the openai and boto3 clients are safe to
-        call concurrently, and token stats are lock-guarded (see models.Provider.record_usage).
+        call concurrently, and token stats are lock-guarded (see providers.Provider.record_usage).
         Doing it per-endpoint rather than per-worker also keeps post_init_check to one live
         request each, which usefully catches a typo'd deployment name before any notes are sent.
         """
         deployments = nlp_config.azure_deployments or [None]
         endpoints = []
         for deployment in deployments:
-            model = models.create_model(nlp_config, deployment=deployment)
+            model = model_client.create_model(nlp_config, deployment=deployment)
             endpoints.append(Endpoint(model=model, name=deployment or nlp_config.model))
         return endpoints
 
     @property
-    def token_stats(self) -> models.TokenStats:
-        return models.sum_token_stats(endpoint.model.stats for endpoint in self.endpoints)
+    def token_stats(self) -> providers.TokenStats:
+        return providers.sum_token_stats(endpoint.model.stats for endpoint in self.endpoints)
 
     @property
     def token_prices(self) -> models.TokenPrices | None:
         # Every endpoint runs the same model, so prices are identical across them.
         return self.endpoints[0].model.prices
 
-    def submit(self, prompt: models.Prompt, context: object) -> list[Result]:
+    def submit(self, prompt: providers.Prompt, context: object) -> list[Result]:
         """Queues a prompt, returning any results that had to be drained to make room.
 
         Blocks when the dispatcher is saturated - that back pressure is what keeps this a
@@ -293,18 +294,20 @@ class PromptDispatcher:
             except BaseException as exc:
                 item.future.set_exception(exc)
 
-    def _run_with_retries(self, endpoint: Endpoint, prompt: models.Prompt) -> models.PromptResponse:
+    def _run_with_retries(
+        self, endpoint: Endpoint, prompt: providers.Prompt
+    ) -> providers.PromptResponse:
         for attempt in range(MAX_THROTTLE_RETRIES + 1):
             endpoint.wait_for_cooldown()
             try:
                 return endpoint.model.prompt(prompt)
             except Exception as exc:
-                if not models.is_rate_limit_error(exc):
+                if not providers.is_rate_limit_error(exc):
                     raise
                 # Hold the whole endpoint back, not just this worker, then retry in place.
                 # Stalling here *is* the back pressure, and it leaves ordering untouched
                 # because the future stays pending the entire time.
-                endpoint.start_cooldown(models.retry_after_seconds(exc), attempt=attempt)
+                endpoint.start_cooldown(providers.retry_after_seconds(exc), attempt=attempt)
                 if attempt == MAX_THROTTLE_RETRIES:
                     with self._throttle_lock:
                         self.throttle_dropped += 1

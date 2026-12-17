@@ -7,9 +7,10 @@ import pytest
 
 from cumulus_library import (
     cli_parser,
+    errors,
     note_utils,
 )
-from cumulus_library.builders.nlp import models
+from cumulus_library.builders.nlp import model_client, models, providers
 from tests.nlp_utils import BEDROCK_BATCH_ROLE, BEDROCK_BATCH_S3_URI
 
 # Some convenience salt values to use
@@ -251,31 +252,45 @@ def test_mlflow_uri_falls_back_to_the_environment(monkeypatch):
     assert note_utils.NlpConfig({}).mlflow_uri is None
 
 
-@pytest.mark.parametrize("model_class", models._MODELS, ids=lambda cls: cls.MODEL_ID)
-def test_every_model_is_offered_by_the_cli(model_class):
-    """A new model class is unreachable until --nlp-model lists it, which is easy to forget."""
-    parser, _defaults = cli_parser.get_parser()
-    # argparse exits the process if the ID isn't one of the registered choices
-    args = parser.parse_args(["build", "--target=my_study", f"--nlp-model={model_class.MODEL_ID}"])
-    assert note_utils.NlpConfig(vars(args)).model == model_class.MODEL_ID
+@pytest.mark.parametrize(
+    "provider,model_type",
+    [
+        ("azure", models.AzureModel),
+        ("bedrock", models.BedrockModel),
+        ("local", models.LocalModel),
+    ],
+)
+def test_catalogs_hold_their_providers_models(provider, model_type):
+    """Each provider's catalog holds that provider's own model type, and nothing else."""
+    assert set(models.MODELS_BY_PROVIDER) == set(providers.PROVIDER_CLASSES)
+    for model_id, model in models.MODELS_BY_PROVIDER[provider].items():
+        assert type(model) is model_type, f"{model_id} in the {provider} catalog"
 
 
-@pytest.mark.parametrize("model_class", models._MODELS, ids=lambda cls: cls.MODEL_ID)
-def test_capability_flags_match_their_provider(model_class):
-    """Per-provider flags should only be tuned on models that offer that provider.
+@mock.patch("boto3.client")
+def test_model_builds_its_provider_from_the_catalog(mock_client):
+    config = note_utils.NlpConfig({"nlp_provider": "bedrock", "nlp_model": "claude-opus55"})
+    model = model_client.create_model(config)
 
-    Turning off (say) AZURE_TEMPERATURE on a Bedrock-only model reads like a fix but does
-    nothing, so catch that mismatch here rather than at the next fatal API error.
-    """
-    flags_by_provider = {
-        "AZURE_ID": ["AZURE_BATCHES", "AZURE_SCHEMA", "AZURE_TEMPERATURE"],
-        "BEDROCK_ID": ["BEDROCK_BATCHES", "BEDROCK_CACHE", "BEDROCK_SCHEMA", "BEDROCK_TEMPERATURE"],
-    }
+    assert model.model_id == "claude-opus55"
+    assert isinstance(model.provider, providers.BedrockProvider)
+    assert model.provider.model_name == "us.anthropic.claude-opus-5-5"
+    assert model.provider.supports_temperature is False
+    assert model.provider.supports_batches is False
+    assert model.prices.output_tokens == 0.022
 
-    for id_field, flags in flags_by_provider.items():
-        if getattr(model_class, id_field):  # model does offer this provider, tune away
-            continue
-        for flag in flags:
-            assert getattr(model_class, flag) is True, (
-                f"{model_class.__name__} customizes {flag} but has no {id_field}"
-            )
+    # Providers whose catalog doesn't have it are refused
+    azure_config = note_utils.NlpConfig({"nlp_provider": "azure", "nlp_model": "claude-opus55"})
+    with pytest.raises(errors.CumulusLibraryError, match="does not support the 'azure'"):
+        model_client.create_model(azure_config)
+
+
+def test_models_prices_for():
+    """Prices are looked up without building anything, and batching halves them."""
+    assert models.prices_for("gpt4o", "azure").multiplier == 1
+    assert models.prices_for("gpt4o", "azure", use_batching=True).multiplier == 0.5
+    # Not offered there, or free
+    assert models.prices_for("claude-opus55", "azure") is None
+    assert models.prices_for("gpt-oss-120b", "local") is None
+    with pytest.raises(errors.CumulusLibraryError, match="Unknown NLP model ID"):
+        models.prices_for("nope", "azure")

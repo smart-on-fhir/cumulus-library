@@ -15,7 +15,7 @@ import pytest
 from cumulus_library import cli, errors, note_utils, study_manifest
 from cumulus_library.actions import builder
 from cumulus_library.builders import nlp_builder
-from cumulus_library.builders.nlp import estimate, models
+from cumulus_library.builders.nlp import estimate, models, providers
 from tests import conftest, nlp_utils
 from tests.nlp_utils import add_dxr
 
@@ -104,14 +104,14 @@ def test_estimate_counts_like_a_real_run(mock_boto, mock_openai, tmp_path, mock_
     assert result.had_text == 3
     assert result.notes == {"filtered": 1, "all": 3}
     assert result.tokens == {
-        "filtered": models.TokenStats(new_input_tokens=13, output_tokens=100),
-        "all": models.TokenStats(new_input_tokens=43, output_tokens=300),
+        "filtered": providers.TokenStats(new_input_tokens=13, output_tokens=100),
+        "all": providers.TokenStats(new_input_tokens=43, output_tokens=300),
     }
     assert result.total_notes == 4
-    assert result.total_tokens == models.TokenStats(new_input_tokens=56, output_tokens=400)
+    assert result.total_tokens == providers.TokenStats(new_input_tokens=56, output_tokens=400)
 
     # Every input token is billed as new input (no caching discount)
-    prices = models.ClaudeSonnet55Model.BEDROCK_PRICES
+    prices = models.bedrock.MODELS["claude-sonnet55"].prices
     expected = (56 * prices.new_input_tokens + 400 * prices.output_tokens) / 1000
     assert result.cost(result.total_tokens) == pytest.approx(expected)
     assert "Worst-case NLP cost estimate (claude-sonnet55 on bedrock)" in output

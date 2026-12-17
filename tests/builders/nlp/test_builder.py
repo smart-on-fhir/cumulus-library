@@ -2,6 +2,7 @@
 Tests for the NLP builder: workflow config, table selection and naming, and the output it writes.
 """
 
+import dataclasses
 import datetime
 import json
 import os
@@ -16,7 +17,7 @@ import pytest
 import cumulus_library
 from cumulus_library import cli, databases, errors, note_utils
 from cumulus_library.builders import nlp_builder
-from cumulus_library.builders.nlp import driver, models, workflow
+from cumulus_library.builders.nlp import driver, model_client, models, workflow
 from tests import conftest, nlp_utils
 from tests.conftest import duckdb_args
 from tests.nlp_utils import SALT_BYTES, add_doc, add_dxr, read_rows
@@ -212,7 +213,7 @@ def test_naming_requires_a_model(mock_client):
 
     # The model factory guards against this too, with the same message
     with pytest.raises(errors.CumulusLibraryError, match="An NLP model ID must be provided"):
-        models.create_model(nlp_config)
+        model_client.create_model(nlp_config)
 
 
 @mock.patch("openai.OpenAI")
@@ -563,17 +564,21 @@ def test_writes_out_at_chunksize(mock_client, tmp_path, mock_db_config):
 
 
 @nlp_utils.mock_env("azure")
-@mock.patch.object(
-    models.Gpt4oModel,
-    "AZURE_PRICES",
-    # $1 per token of every kind, so each line's cost is just its token count
-    models.TokenPrices(
-        date=datetime.date(2026, 1, 1),
-        new_input_tokens=1000,
-        cache_read_input_tokens=1000,
-        cache_written_input_tokens=1000,
-        output_tokens=1000,
-    ),
+@mock.patch.dict(
+    models.azure.MODELS,
+    {
+        "gpt4o": dataclasses.replace(
+            models.azure.MODELS["gpt4o"],
+            # $1 per token of every kind, so each line's cost is just its token count
+            prices=models.TokenPrices(
+                date=datetime.date(2026, 1, 1),
+                new_input_tokens=1000,
+                cache_read_input_tokens=1000,
+                cache_written_input_tokens=1000,
+                output_tokens=1000,
+            ),
+        )
+    },
 )
 @mock.patch("openai.AzureOpenAI")
 def test_write_lines_report_cost_since_last_write(mock_client, tmp_path, mock_db_config):
