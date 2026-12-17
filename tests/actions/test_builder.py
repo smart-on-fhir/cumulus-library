@@ -11,7 +11,7 @@ import time_machine
 from cumulus_library import base_utils, enums, errors, log_utils, study_manifest
 from cumulus_library.actions import builder, cleaner
 from cumulus_library.template_sql import base_templates, sql_utils
-from tests import conftest, testbed_utils
+from tests import testbed_utils
 
 
 @pytest.mark.parametrize(
@@ -239,17 +239,6 @@ def test_builder_init_error(mock_db_config):
                 mock_db_config, manifest, "mock query", "mock_file.txt", "Catalog Error"
             )
     assert "https://docs.smarthealthit.org/" in console_output.getvalue()
-
-
-def test_invalid_file_in_manifest(mock_db_config, tmp_path):
-    manifest_dict = {
-        "study_prefix": "invalid_file_type",
-        "stages": {"stage_1": [{"files": ["data.nsf"], "type": "build:serial"}]},
-    }
-    conftest.write_toml(tmp_path, manifest_dict, "manifest.toml")
-    manifest = study_manifest.StudyManifest(tmp_path)
-    with pytest.raises(errors.StudyManifestParsingError):
-        builder.build_study(mock_db_config, manifest)
 
 
 def test_invalid_stage(mock_db_config, tmp_path):

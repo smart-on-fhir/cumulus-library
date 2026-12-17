@@ -143,6 +143,19 @@ def write_toml(path, toml_dict, filename="manifest.toml") -> pathlib.Path:
     return path / filename
 
 
+def mock_files(path, toml_dict) -> None:
+    """Mocks tables specified in a manifest
+
+    This in intended for cases where you don't actually care about the
+    format of the queries
+    """
+    for stage in toml_dict["stages"].values():
+        for action in stage:
+            for file in action.get("files", []):
+                with open(path / file, "w") as f:
+                    f.write("\n")
+
+
 def date_to_epoch(year: int, month: int, day: int) -> int:
     """Convert a date to a seconds-since-epoch count.
 

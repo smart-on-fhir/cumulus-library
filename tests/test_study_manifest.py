@@ -87,9 +87,10 @@ def test_schema_aware(manifest_path, prefix, prefix_with_sep):
 def test_custom_pathing(tmp_path):
     manifest_dict = {
         "study_prefix": "custom",
-        "stages": {"stage_1": [{"type": "build:serial", "files": ["bar"]}]},
+        "stages": {"stage_1": [{"type": "build:serial", "files": ["bar.sql"]}]},
     }
     conftest.write_toml(tmp_path, manifest_dict, "custom.toml")
+    conftest.mock_files(tmp_path, manifest_dict)
     with pytest.raises(errors.StudyManifestFilesystemError):
         manifest = study_manifest.StudyManifest(tmp_path)
     manifest = study_manifest.StudyManifest(tmp_path / "custom.toml")
@@ -110,77 +111,79 @@ def test_submanifests(tmp_path):
                 {
                     "type": "build:serial",
                     "label": "action 1",
-                    "files": ["foo", "bar"],
+                    "files": ["foo.sql", "bar.sql"],
                 },
                 {
                     "type": "build:serial",
                     "label": "action 2",
-                    "files": ["baz"],
+                    "files": ["baz.sql"],
                 },
             ],
             "stage_2": [{"type": "submanifest", "files": ["file.submanifest"]}],
         },
     }
     conftest.write_toml(tmp_path, manifest_dict)
+    conftest.mock_files(tmp_path, manifest_dict)
     conftest.write_toml(
         tmp_path,
-        {"actions": [{"type": "build:serial", "label": "subaction 1", "files": ["foobar"]}]},
+        {"actions": [{"type": "build:serial", "label": "subaction 1", "files": ["foobar.sql"]}]},
         "file.submanifest",
     )
+    with open(tmp_path / "foobar.sql", "w") as f:
+        f.write("\n")
     manifest = study_manifest.StudyManifest(tmp_path)
     assert manifest._study_config == {
         "study_prefix": "primary",
         "stages": {
             "all": [
-                {"label": "action 1", "type": "build:serial", "files": ["foo", "bar"]},
-                {"label": "action 2", "type": "build:serial", "files": ["baz"]},
-                {"label": "subaction 1", "type": "build:serial", "files": ["foobar"]},
+                {"label": "action 1", "type": "build:serial", "files": ["foo.sql", "bar.sql"]},
+                {"label": "action 2", "type": "build:serial", "files": ["baz.sql"]},
+                {"label": "subaction 1", "type": "build:serial", "files": ["foobar.sql"]},
             ],
             "stage_1": [
-                {"label": "action 1", "type": "build:serial", "files": ["foo", "bar"]},
-                {"label": "action 2", "type": "build:serial", "files": ["baz"]},
+                {"label": "action 1", "type": "build:serial", "files": ["foo.sql", "bar.sql"]},
+                {"label": "action 2", "type": "build:serial", "files": ["baz.sql"]},
             ],
-            "stage_2": [{"label": "subaction 1", "type": "build:serial", "files": ["foobar"]}],
+            "stage_2": [{"label": "subaction 1", "type": "build:serial", "files": ["foobar.sql"]}],
         },
     }
 
 
 def test_copy_manifest(tmp_path):
-    conftest.write_toml(
-        tmp_path,
-        {
-            "study_prefix": "copy",
-            "stages": {"default": [{"type": "build:serial", "files": ["foo"]}]},
-        },
-    )
+    manifest_dict = {
+        "study_prefix": "copy",
+        "stages": {"default": [{"type": "build:serial", "files": ["foo.sql"]}]},
+    }
+    conftest.write_toml(tmp_path, manifest_dict)
+    conftest.mock_files(tmp_path, manifest_dict)
     manifest = study_manifest.StudyManifest(tmp_path)
     manifest.copy_manifest(tmp_path / "dest")
+    conftest.mock_files(tmp_path / "dest/copy", manifest_dict)
     new_manifest = study_manifest.StudyManifest(tmp_path / "dest/copy")
     assert new_manifest.get_study_prefix() == "copy"
 
 
 def test_wrong_export_prefix(tmp_path):
-    conftest.write_toml(
-        tmp_path,
-        {
-            "study_prefix": "foo",
-            "stages": {"stage_1": [{"type": "export:counts", "tables": ["bar__table"]}]},
-        },
-    )
+    manifest_dict = {
+        "study_prefix": "foo",
+        "stages": {"stage_1": [{"type": "export:counts", "tables": ["bar__table"]}]},
+    }
+    conftest.write_toml(tmp_path, manifest_dict)
+    conftest.mock_files(tmp_path, manifest_dict)
     manifest = study_manifest.StudyManifest(tmp_path)
     with pytest.raises(errors.StudyManifestParsingError):
         manifest.get_export_table_list()
 
 
 def test_reserved_stage_name(tmp_path):
-    conftest.write_toml(tmp_path, {"study_prefix": "foo", "stage": {"all": ["test.sql"]}})
+    conftest.write_toml(tmp_path, {"study_prefix": "foo.sql", "stage": {"all": ["test.sql"]}})
 
     with pytest.raises(errors.StudyManifestParsingError):
         study_manifest.StudyManifest(tmp_path)
 
 
 def test_missing_stage(tmp_path):
-    conftest.write_toml(tmp_path, {"study_prefix": "foo"})
+    conftest.write_toml(tmp_path, {"study_prefix": "foo.sql"})
     with pytest.raises(errors.StudyManifestParsingError):
         study_manifest.StudyManifest(tmp_path)
 
@@ -189,8 +192,8 @@ def test_missing_action(tmp_path):
     conftest.write_toml(
         tmp_path,
         {
-            "study_prefix": "foo",
-            "stages": {"stage_1": [{"label": "action 1", "files": ["foo"], "type": "invalid"}]},
+            "study_prefix": "foo.sql",
+            "stages": {"stage_1": [{"label": "action 1", "files": ["foo.sql"], "type": "invalid"}]},
         },
     )
     with pytest.raises(errors.StudyManifestParsingError):
@@ -200,7 +203,7 @@ def test_missing_action(tmp_path):
 def test_all_protected(tmp_path):
     manifest_dict = {
         "study_prefix": "test",
-        "stages": {"all": [{"files": ["foo"], "type": "build:serial"}]},
+        "stages": {"all": [{"files": ["foo.sql"], "type": "build:serial"}]},
     }
     conftest.write_toml(tmp_path, manifest_dict, "manifest.toml")
     with pytest.raises(errors.StudyManifestParsingError):
@@ -211,29 +214,30 @@ def test_default_handling(tmp_path):
     manifest_dict = {
         "study_prefix": "test",
         "stages": {
-            "one": [{"files": ["foo"], "type": "build:serial"}],
-            "two": [{"files": ["bar"], "type": "build:serial"}],
+            "one": [{"files": ["foo.sql"], "type": "build:serial"}],
+            "two": [{"files": ["bar.sql"], "type": "build:serial"}],
         },
     }
     conftest.write_toml(tmp_path, manifest_dict, "manifest.toml")
+    conftest.mock_files(tmp_path, manifest_dict)
     manifest = study_manifest.StudyManifest(tmp_path)
     stage = manifest.get_stage("default")
     assert stage == [
-        {"type": "build:serial", "files": ["foo"]},
-        {"type": "build:serial", "files": ["bar"]},
+        {"type": "build:serial", "files": ["foo.sql"]},
+        {"type": "build:serial", "files": ["bar.sql"]},
     ]
     manifest_dict = {
         "study_prefix": "test",
         "stages": {
-            "default": [{"files": ["foo"], "type": "build:serial"}],
-            "two": [{"files": ["bar"], "type": "build:serial"}],
+            "default": [{"files": ["foo.sql"], "type": "build:serial"}],
+            "two": [{"files": ["bar.sql"], "type": "build:serial"}],
         },
     }
     conftest.write_toml(tmp_path, manifest_dict, "manifest.toml")
     manifest = study_manifest.StudyManifest(tmp_path)
     stage = manifest.get_stage("default")
     assert stage == [
-        {"type": "build:serial", "files": ["foo"]},
+        {"type": "build:serial", "files": ["foo.sql"]},
     ]
 
 
@@ -248,12 +252,17 @@ def test_empty_stage(mock_db_config, tmp_path):
 
 
 def test_formatted_study_prefix(tmp_path):
+    manifest_dict = {
+        "study_prefix": "foo",
+        "stages": {"stage_1": [{"type": "build:serial", "files": ["foo.sql"]}]},
+    }
     conftest.write_toml(
         tmp_path,
-        {
-            "study_prefix": "foo",
-            "stages": {"stage_1": [{"type": "build:serial", "files": ["foo"]}]},
-        },
+        manifest_dict,
+    )
+    conftest.mock_files(
+        tmp_path,
+        manifest_dict,
     )
     manifest = study_manifest.StudyManifest(tmp_path)
     assert manifest.get_formatted_study_prefix() == "foo__"
@@ -261,7 +270,7 @@ def test_formatted_study_prefix(tmp_path):
         tmp_path,
         {
             "study_prefix": "foo",
-            "stages": {"stage_1": [{"type": "build:serial", "files": ["foo"]}]},
+            "stages": {"stage_1": [{"type": "build:serial", "files": ["foo.sql"]}]},
             "advanced_options": {"dedicated_schema": "bar"},
         },
     )
@@ -495,12 +504,12 @@ def test_export_list(stages, stage, expected, raises, tmp_path):
             does_not_raise(),
         ),
         (
-            {"fields": {"a": {"foo": "bar"}}},
+            {"fields": {"a": {"foo.sql": "bar.sql"}}},
             "json",
             None,
             pytest.raises(
                 errors.StudyManifestParsingError,
-                match="Found unexpected field 'foo' in data\\.json",
+                match="Found unexpected field 'foo\\.sql' in data\\.json",
             ),
         ),
         (
@@ -607,9 +616,9 @@ def test_manifest_materialization(tmp_path):
                 "count_1": {
                     "source_table": "patient",
                     "description": "A table",
-                    "table_cols": ["foo"],
+                    "table_cols": ["foo.sql"],
                 },
-                "count_2": {"source_table": "patient", "table_cols": ["foo"]},
+                "count_2": {"source_table": "patient", "table_cols": ["foo.sql"]},
             },
         },
         "counts.workflow",
@@ -630,32 +639,36 @@ def test_manifest_materialization(tmp_path):
 
 
 def test_skippable_actions(tmp_path):
+    manifest_path = {
+        "study_prefix": "test",
+        "stages": {
+            "stage_1": [{"type": "build:serial", "files": ["foo.sql"]}],
+            "stage_two": [{"type": "build:serial", "files": ["bar.sql"]}],
+            "stage_three": [
+                {"type": "build:serial", "files": ["baz.sql"], "skip_by_default": True},
+                {"type": "build:serial", "files": ["foobar.sql"]},
+            ],
+        },
+    }
     conftest.write_toml(
         tmp_path,
-        {
-            "study_prefix": "test",
-            "stages": {
-                "stage_1": [{"type": "build:serial", "files": ["foo"]}],
-                "stage_two": [{"type": "build:serial", "files": ["bar"]}],
-                "stage_three": [
-                    {"type": "build:serial", "files": ["baz"], "skip_by_default": True},
-                    {"type": "build:serial", "files": ["foobar"]},
-                ],
-            },
-        },
+        manifest_path,
     )
-
+    conftest.mock_files(
+        tmp_path,
+        manifest_path,
+    )
     manifest = study_manifest.StudyManifest(tmp_path)
     stage = manifest.get_stage("all")
     assert stage == [
-        {"type": "build:serial", "files": ["foo"]},
-        {"type": "build:serial", "files": ["bar"]},
-        {"type": "build:serial", "files": ["foobar"]},
+        {"type": "build:serial", "files": ["foo.sql"]},
+        {"type": "build:serial", "files": ["bar.sql"]},
+        {"type": "build:serial", "files": ["foobar.sql"]},
     ]
     stage = manifest.get_stage("stage_three")
     assert stage == [
-        {"type": "build:serial", "files": ["baz"], "skip_by_default": True},
-        {"type": "build:serial", "files": ["foobar"]},
+        {"type": "build:serial", "files": ["baz.sql"], "skip_by_default": True},
+        {"type": "build:serial", "files": ["foobar.sql"]},
     ]
 
 
@@ -682,7 +695,41 @@ def test_continue_current_manifest(tmp_path, continue_from, expected):
             },
         },
     )
+    for file in ["first", "second", "third.part", "fourth"]:
+        with open(tmp_path / f"{file}.sql", "w") as f:
+            f.write("some unread query")
+    manifest = study_manifest.StudyManifest(tmp_path)
+    assert manifest.get_file_list(continue_from=continue_from) == expected
 
+
+def test_manifest_discovers_from_dir(tmp_path):
+    conftest.write_toml(
+        tmp_path,
+        {
+            "study_prefix": "test",
+            "stages": {
+                "stage_one": [{"type": "build:serial", "files": ["dir"]}],
+            },
+        },
+    )
+    (tmp_path / "dir").mkdir()
+    for file in ["one.sql", "two.workflow", "three.py"]:
+        with open(tmp_path / f"dir/{file}", "w") as f:
+            f.write("\n")
     manifest = study_manifest.StudyManifest(tmp_path)
 
-    assert manifest.get_file_list(continue_from=continue_from) == expected
+    assert set(manifest.get_file_list()) == set(["dir/one.sql", "dir/three.py", "dir/two.workflow"])
+
+
+def test_manifest_errors_on_missing_file(tmp_path):
+    conftest.write_toml(
+        tmp_path,
+        {
+            "study_prefix": "test",
+            "stages": {
+                "stage_one": [{"type": "build:serial", "files": ["not_here.sql"]}],
+            },
+        },
+    )
+    with pytest.raises(errors.StudyManifestParsingError):
+        study_manifest.StudyManifest(tmp_path)

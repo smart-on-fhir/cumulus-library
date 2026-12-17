@@ -608,7 +608,7 @@ def test_clean(tmp_path, args, expected, raises):
                 "tests/test_data/study_invalid_unsupported_file/",
             ],
             4,
-            pytest.raises(errors.StudyManifestParsingError),
+            pytest.raises(SystemExit),
             [],
         ),
     ],
@@ -785,8 +785,8 @@ def test_cli_stats_rebuild(tmp_path):
     - that a results table is :not: created on the second run
     - that a results table is created when we explicitly ask for one with a CLI flag
     """
-
     cli.main(cli_args=duckdb_args(["build", "-t", "core"], tmp_path, stats=True))
+
     arg_list = [
         "build",
         "-s",

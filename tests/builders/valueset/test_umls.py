@@ -14,12 +14,13 @@ def test_umls_lookup(mock_db_config_rxnorm, prefix, tmp_path):
                 {
                     "type": "build:serial",
                     "description": "action 1",
-                    "files": ["foo", "bar"],
+                    "files": ["foo.sql", "bar.sql"],
                 },
             ],
         },
     }
     conftest.write_toml(tmp_path, manifest_dict)
+    conftest.mock_files(tmp_path, manifest_dict)
     cursor = mock_db_config_rxnorm.db.cursor()
     manifest = StudyManifest(tmp_path)
     mock_db_config_rxnorm.options = {"umls_stewards": "medrt"}

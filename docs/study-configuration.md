@@ -145,6 +145,15 @@ files = [
 ]
 skip_by_default=true
 
+# Rather than specifying individual files, you can point to a directory inside
+# your study. Files will be run in alphabetical order.
+[[stages.run_post_nlp]]
+label = 'Create NLP analyses'
+files =[
+  'post_run_queries_dir'
+]
+skip_by_default=true
+
 # Most cumulus exports should be count tables, created as powerset cubes for deid binning
 # purposes. A table can be defined two ways:
 #   - As a string, in which case the string is an assumed name
