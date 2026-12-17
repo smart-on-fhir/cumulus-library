@@ -1,3 +1,7 @@
+"""
+NLP driver: the main entrypoint for running NLP on a set of notes.
+"""
+
 import datetime
 import enum
 import json
@@ -17,7 +21,9 @@ from cumulus_library.builders.nlp import (
     caching,
     dispatch,
     models,
+    providers,
     pydantic_primitives,
+    run_stats,
     summary,
     workflow,
 )
@@ -33,7 +39,7 @@ def run_nlp(
     tables: dict[str, workflow.NlpTask],
     filters: list[cfs.NoteFilter],
     db: databases.DatabaseBackend,
-) -> models.NlpStats:
+) -> run_stats.NlpStats:
     """Iterates through the notes, filtering as it goes, and passes notes to NLP
 
     :param notes: a NoteSource pointing to the location of notes on disk/in S3
@@ -45,7 +51,7 @@ def run_nlp(
 
     :returns: an NlpStats object for rendering the result of the run to the CLI
     """
-    stats = models.NlpStats(len(tables))
+    stats = run_stats.NlpStats(len(tables))
 
     # If asked to clean, do it
     if nlp_config.clean:
@@ -117,7 +123,7 @@ def run_nlp(
     # Give every table an entry, zeroed if it never spent anything, so consumers don't each
     # have to invent a fallback for "this table was entirely served from cache".
     stats.token_stats_by_table = {
-        task_name: pool.token_stats_by_table.get(task_name, models.TokenStats())
+        task_name: pool.token_stats_by_table.get(task_name, providers.TokenStats())
         for task_name in tables
     }
     stats.token_prices = pool.token_prices
@@ -128,7 +134,7 @@ def run_nlp(
 def _get_model_name_sql_safe(nlp_config: note_utils.NlpConfig) -> str:
     """Converts an NLP model ID into a safe string for SQL names and file paths"""
     if not nlp_config.model:
-        # Same message that models.create_model() gives, but we need a model name earlier than
+        # Same message that models.get_model() gives, but we need a model name earlier than
         # that (when naming the tables we're going to create).
         raise errors.CumulusLibraryError("An NLP model ID must be provided (using --nlp-model).")
     return nlp_config.model.replace("-", "_")
@@ -239,14 +245,14 @@ class NlpNotePool:
         self.failed: dict[str, int] = {}  # task_name -> count of notes that failed
         # task_name -> tokens spent serving that table. Accumulated here on the main thread,
         # from the per-call usage each response carries back.
-        self.token_stats_by_table: dict[str, models.TokenStats] = {}
+        self.token_stats_by_table: dict[str, providers.TokenStats] = {}
         # task_name -> notes that cost a model call during THIS run. Fed by the streaming path
         # (a cache miss) and by the batch path (responses the batch fetched), so it is accurate
         # either way. Cached notes are whatever is left over from got_response.
         self.fresh_calls: dict[str, int] = {}
         # task_name -> token_stats_by_table[task_name] as of that table's last parquet write, so
         # each "Wrote" line can report what was spent since the one before it.
-        self._spent_at_last_write: dict[str, models.TokenStats] = {}
+        self._spent_at_last_write: dict[str, providers.TokenStats] = {}
 
         if nlp_config.use_batching and len(nlp_config.azure_deployments) > 1:
             # Batch IDs are cached under a single per-provider key, so several deployments
@@ -260,8 +266,8 @@ class NlpNotePool:
         self._dispatcher = dispatch.PromptDispatcher(nlp_config)
         # A representative model, for the fields that are identical across endpoints (model ID,
         # batching support). Actual prompting always goes through the pool.
-        self._model = self._dispatcher.endpoints[0].model
-        self._provider = self._model.provider
+        self._model_client = self._dispatcher.endpoints[0].model_client
+        self._provider = self._model_client.provider
 
         try:
             if self._config.use_batching and not self._provider.supports_batches:
@@ -279,7 +285,7 @@ class NlpNotePool:
             raise
 
     @property
-    def token_stats(self) -> models.TokenStats:
+    def token_stats(self) -> providers.TokenStats:
         return self._dispatcher.token_stats
 
     @property
@@ -351,7 +357,7 @@ class NlpNotePool:
                 # fails, and if this note completes a chunk, its cost belongs in that chunk's
                 # "Wrote" line rather than the next one.
                 if usage := result.response.usage:
-                    previous = self.token_stats_by_table.get(task_name, models.TokenStats())
+                    previous = self.token_stats_by_table.get(task_name, providers.TokenStats())
                     self.token_stats_by_table[task_name] = previous + usage
                 task = self._tables[task_name]
                 self._add_response(task_name, task, note_res, text, result.response)
@@ -384,11 +390,11 @@ class NlpNotePool:
         # Note that this intentionally does not use get_table_name_for_task(). This namespace names
         # a folder of cached NLP responses in the user's PHI dir - if we renamed it, every
         # existing cached response would be orphaned (and re-running would cost real money).
-        return f"{self._config.target}__{task_name}_v{task.version}_{self._model.MODEL_ID}"
+        return f"{self._config.target}__{task_name}_v{task.version}_{self._model_client.model_id}"
 
-    def _make_prompt(self, task_name: str, task: workflow.NlpTask, text: str) -> models.Prompt:
+    def _make_prompt(self, task_name: str, task: workflow.NlpTask, text: str) -> providers.Prompt:
         system, user = render_prompt(task, text)
-        return models.Prompt(
+        return providers.Prompt(
             system=system,
             user=user,
             schema=task.response_schema,
@@ -403,7 +409,7 @@ class NlpNotePool:
         task: workflow.NlpTask,
         note_res: dict,
         text: str,
-        response: models.PromptResponse,
+        response: providers.PromptResponse,
     ) -> None:
         # Track some basic note metadata (ref, subject, encounter)
         note_ref = f"{note_res.get('resourceType')}/{note_res.get('id')}"
@@ -436,7 +442,7 @@ class NlpNotePool:
             # Since this date is stored as a string, use UTC time for easy comparisons
             "generated_on": datetime.datetime.now(datetime.UTC).isoformat(),
             "task_version": task.version,
-            "model": self._model.MODEL_ID,
+            "model": self._model_client.model_id,
             "system_fingerprint": response.fingerprint,
             "result": parsed,
         }
@@ -514,14 +520,16 @@ class NlpNotePool:
                     ),
                 )
 
-    def _record_batch_spend(self, task_name: str, usage: models.TokenStats, written: int) -> None:
+    def _record_batch_spend(
+        self, task_name: str, usage: providers.TokenStats, written: int
+    ) -> None:
         """Books a batch's tokens against the table that ordered it.
 
         The batch phase writes its responses to the cache and the note pass then replays them,
         so by the time a note reaches _handle_results it looks like a cache hit. Without this,
         a batch run would report the right pooled total and zero for every individual table.
         """
-        previous = self.token_stats_by_table.get(task_name, models.TokenStats())
+        previous = self.token_stats_by_table.get(task_name, providers.TokenStats())
         self.token_stats_by_table[task_name] = previous + usage
         self.fresh_calls[task_name] = self.fresh_calls.get(task_name, 0) + written
 
@@ -531,12 +539,12 @@ class NlpNotePool:
         *,
         schema: type[pydantic.BaseModel],
         cache_namespace: str,
-    ) -> tuple[models.TokenStats, int]:
+    ) -> tuple[providers.TokenStats, int]:
         """Waits out a table's batches, returning what they spent and how many they wrote."""
         status_box = rich.text.Text()
         count = len(batch_ids)
         cache_dir = self._cache_dir()
-        batch_usage = models.TokenStats()
+        batch_usage = providers.TokenStats()
         batch_written = 0
 
         with rich.get_console().status(status_box):
@@ -634,8 +642,8 @@ class NlpNotePool:
         In batch mode, the first write for a table includes the whole batch's spend, since the
         batch is paid for before any of its notes are written.
         """
-        spent = self.token_stats_by_table.get(task_name, models.TokenStats())
-        since = spent - self._spent_at_last_write.get(task_name, models.TokenStats())
+        spent = self.token_stats_by_table.get(task_name, providers.TokenStats())
+        since = spent - self._spent_at_last_write.get(task_name, providers.TokenStats())
         self._spent_at_last_write[task_name] = spent
         if not (prices := self.token_prices):
             return "(no cost estimate available)"  # local models, or prices we don't know

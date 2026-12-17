@@ -20,7 +20,7 @@ import rich
 import rich.table
 
 from cumulus_library import note_utils
-from cumulus_library.builders.nlp import driver, models, summary, workflow
+from cumulus_library.builders.nlp import driver, models, providers, summary, workflow
 
 CHARS_PER_TOKEN = 3
 
@@ -36,7 +36,7 @@ class NlpEstimate:
     prices: models.TokenPrices | None
     # Per table: notes that passed its filters (each costing one call), and their tokens
     notes: dict[str, int]
-    tokens: dict[str, models.TokenStats]
+    tokens: dict[str, providers.TokenStats]
     available: int = 0
     had_text: int = 0
 
@@ -45,10 +45,10 @@ class NlpEstimate:
         return sum(self.notes.values())
 
     @property
-    def total_tokens(self) -> models.TokenStats:
-        return sum(self.tokens.values(), models.TokenStats())
+    def total_tokens(self) -> providers.TokenStats:
+        return sum(self.tokens.values(), providers.TokenStats())
 
-    def cost(self, tokens: models.TokenStats) -> float | None:
+    def cost(self, tokens: providers.TokenStats) -> float | None:
         if not self.prices:
             return None
         return summary.calculate_cost(tokens, self.prices)
@@ -68,13 +68,14 @@ def estimate_nlp(
     :keyword tables: The contents of the tables key inside of an NLP workflow config
     :keyword filters: One NoteFilter per table, in the same order as tables
     """
-    # Validates the model ID even though we never talk to the model
-    model_class = models.get_model_class(nlp_config.model)
+    # Validates the model ID too, even though we never talk to the model
     estimate = NlpEstimate(
         response_tokens=nlp_config.response_avg_tokens,
-        prices=model_class.prices_for(nlp_config.provider, use_batching=nlp_config.use_batching),
+        prices=models.prices_for(
+            nlp_config.model, nlp_config.provider, use_batching=nlp_config.use_batching
+        ),
         notes=dict.fromkeys(tables, 0),
-        tokens={name: models.TokenStats() for name in tables},
+        tokens={name: providers.TokenStats() for name in tables},
     )
 
     for note_res in notes.progress_iter("Estimating NLP cost..."):
@@ -91,7 +92,7 @@ def estimate_nlp(
             system, user = driver.render_prompt(task, text)
             estimate.notes[task_name] += 1
             # Every input token is billed as new input: no discount for prompt caching
-            estimate.tokens[task_name] += models.TokenStats(
+            estimate.tokens[task_name] += providers.TokenStats(
                 new_input_tokens=count_tokens(system) + count_tokens(user),
                 output_tokens=estimate.response_tokens,
             )
@@ -110,7 +111,7 @@ def print_estimate(estimate: NlpEstimate, *, nlp_config: note_utils.NlpConfig) -
     for header in ("Notes", "Input tokens", "Output tokens", "Cost"):
         table.add_column(header, justify="right")
 
-    def add_row(name: str, notes: int, tokens: models.TokenStats, **kwargs) -> None:
+    def add_row(name: str, notes: int, tokens: providers.TokenStats, **kwargs) -> None:
         cost = estimate.cost(tokens)
         table.add_row(
             f" {name}",

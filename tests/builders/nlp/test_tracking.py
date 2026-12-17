@@ -18,12 +18,12 @@ import mlflow
 import pytest
 
 from cumulus_library import errors, note_utils
-from cumulus_library.builders.nlp import driver, models, tracking, workflow
+from cumulus_library.builders.nlp import driver, models, providers, run_stats, tracking, workflow
 from tests import nlp_utils
 from tests.nlp_utils import add_dxr
 
 # Every mocked OpenAI completion reports these, see nlp_utils._completion_for_value
-TOKENS_PER_CALL = models.TokenStats(
+TOKENS_PER_CALL = providers.TokenStats(
     new_input_tokens=14,  # prompt_tokens 19 - cached 5
     cache_read_input_tokens=5,
     output_tokens=10,
@@ -141,7 +141,7 @@ def test_tokens_are_attributed_per_table(mock_client, tmp_path, mock_db_config, 
     # and nothing is lost relative to the number we print to the console.
     by_table = builder.stats.token_stats_by_table
     assert set(by_table) == {"age", "race"}
-    total = models.sum_token_stats(by_table.values())
+    total = providers.sum_token_stats(by_table.values())
     assert total == builder.stats.token_stats
 
 
@@ -352,8 +352,8 @@ def make_tracker(tracking_uri, tables=None, **overrides) -> tracking.MlflowTrack
     )
 
 
-def make_stats(tokens: models.TokenStats, prices: models.TokenPrices | None = None):
-    stats = models.NlpStats(1)
+def make_stats(tokens: providers.TokenStats, prices: models.TokenPrices | None = None):
+    stats = run_stats.NlpStats(1)
     stats.available = 2
     stats.had_text = 2
     stats.considered = [2]
@@ -411,7 +411,7 @@ def test_configured_run_name_is_used_as_a_base(tracking_uri):
     """--mlflow-run-name replaces the default, with the table appended to keep runs distinct."""
     tracker = make_tracker(tracking_uri, mlflow_run_name="pilot")
     tracker.start()
-    tracker.finish(make_stats(models.TokenStats(new_input_tokens=1)))
+    tracker.finish(make_stats(providers.TokenStats(new_input_tokens=1)))
     assert runs_by_table()["age"].info.run_name == "pilot_age"
 
 
@@ -419,7 +419,7 @@ def test_cost_is_logged_when_the_model_has_prices(tracking_uri):
     """Cost is the per-table number people actually compare, so pin the arithmetic."""
     tracker = make_tracker(tracking_uri)
     tracker.start()
-    tokens = models.TokenStats(
+    tokens = providers.TokenStats(
         new_input_tokens=1000,
         cache_read_input_tokens=500,
         cache_written_input_tokens=200,
@@ -445,7 +445,7 @@ def test_no_cost_metric_without_prices(tracking_uri):
     """A model with no published pricing should report usage but not invent a dollar figure."""
     tracker = make_tracker(tracking_uri)
     tracker.start()
-    tracker.finish(make_stats(models.TokenStats(new_input_tokens=1000)))
+    tracker.finish(make_stats(providers.TokenStats(new_input_tokens=1000)))
     metrics = runs_by_table()["age"].data.metrics
     assert metrics["tokens.new_input"] == 1000
     assert "cost.estimated_usd" not in metrics
