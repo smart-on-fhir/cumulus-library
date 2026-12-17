@@ -3,6 +3,7 @@ Tests for NLP models and providers (local, Azure, Bedrock): setup checks, reques
 how each provider's responses and errors are handled.
 """
 
+import json
 from unittest import mock
 
 import botocore.exceptions
@@ -11,10 +12,10 @@ import openai
 import pydantic
 import pytest
 
-from cumulus_library import errors
+from cumulus_library import errors, note_utils
 from cumulus_library.builders.nlp import providers
 from tests import nlp_utils
-from tests.nlp_utils import read_rows
+from tests.nlp_utils import add_dxr, read_rows
 
 
 @mock.patch("openai.OpenAI")
@@ -271,26 +272,26 @@ def test_bedrock_skips_wrapper_in_response(mock_client, tmp_path, mock_db_config
     assert rows[0]["result"] == {"hello": "world"}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"hello": 0.5}',
+        '```json\n{"hello": 0.5}\n```',
+        'Preamble...\n\n```json\n{"hello": 0.5}\n```\n\nSummary.',
+        # No closing fence (seen from gpt-oss)
+        '```json\n{"hello": 0.5}\n',
+        'Here you go:\n```\n{"hello": 0.5}',
+    ],
+)
 @mock.patch("boto3.client")
-def test_bedrock_text_response(mock_client, tmp_path, mock_db_config, note_source):
+def test_bedrock_text_response(mock_client, text, tmp_path, mock_db_config, note_source):
     """Confirm we find json inside a text response"""
     workflow_path = nlp_utils.make_workflow(
         tmp_path, ["hello_world"], schema=nlp_utils.object_schema(hello="number")
     )
 
     model = nlp_utils.MockModel(mock_client, provider="bedrock")
-    model.mock_bedrock_response(
-        """
-Preamble...
-
-```json
-{"hello": 0.5}
-```
-
-Summary.
-""",
-        mode="text",
-    )
+    model.mock_bedrock_response(text, mode="text")
 
     nlp_utils.run_workflow(
         workflow_path, mock_db_config, notes=note_source, nlp_config=model.nlp_config()
@@ -349,13 +350,17 @@ def test_bedrock_raises_exception_when_invalid_request(
         ("TooManyRequestsException", False),
     ],
 )
+# With structured output, only a schema rejection is retried (without the schema) - not these
+@pytest.mark.parametrize("structured_output", [False, True])
 @mock.patch("boto3.client")
-def test_bedrock_client_errors_are_wrapped_unless_throttled(mock_client, code, wrapped):
+def test_bedrock_client_errors_are_wrapped_unless_throttled(
+    mock_client, structured_output, code, wrapped
+):
     mock_client.return_value.exceptions.ClientError = botocore.exceptions.ClientError
     mock_client.return_value.converse.side_effect = botocore.exceptions.ClientError(
         {"Error": {"Code": code, "Message": "nope"}}, "Converse"
     )
-    provider = providers.BedrockProvider("test-model")
+    provider = providers.BedrockProvider("test-model", supports_structured_output=structured_output)
 
     class Answer(pydantic.BaseModel):
         ignored: str | None = None
@@ -367,6 +372,108 @@ def test_bedrock_client_errors_are_wrapped_unless_throttled(mock_client, code, w
     if wrapped:
         assert str(exc_info.value) == f"{code} Exception raised when handling my note:\n\nnope"
         assert isinstance(exc_info.value.__cause__, botocore.exceptions.ClientError)
+    assert mock_client.return_value.converse.call_count == 1
+
+
+@mock.patch("boto3.client")
+def test_bedrock_structured_output(mock_client, tmp_path, mock_db_config, note_source):
+    """Models that reject a forced tool get their schema as native structured output"""
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path, ["hello_world"], schema=nlp_utils.object_schema(hello="number")
+    )
+    model = nlp_utils.MockModel(mock_client, provider="bedrock", model_id="claude-opus55")
+    model.mock_bedrock_response(
+        '{"hello": 0.5}', mode="text", stop_reason="end_turn", reasoning=True
+    )
+
+    nlp_utils.run_workflow(
+        workflow_path, mock_db_config, notes=note_source, nlp_config=model.nlp_config()
+    )
+
+    rows = read_rows(mock_db_config, "example_nlp__nlp_hello_world_claude_opus55")
+    assert rows[0]["result"] == {"hello": 0.5}
+
+    last_kwargs = model._boto.converse.call_args[1]
+    assert "toolConfig" not in last_kwargs
+    text_format = last_kwargs["outputConfig"]["textFormat"]
+    assert text_format["type"] == "json_schema"
+    assert json.loads(text_format["structure"]["jsonSchema"]["schema"]) == {
+        "additionalProperties": False,
+        "properties": {"hello": {"default": None, "title": "Hello", "type": "number"}},
+        "title": "test",
+        "type": "object",
+    }
+
+    # Schema compilation can be slow, so we wait longer than boto's default (60s)
+    timeout = providers.BedrockProvider.STRUCTURED_OUTPUT_READ_TIMEOUT
+    assert mock_client.call_args[1]["config"].read_timeout == timeout
+    assert timeout >= 120  # Bedrock's documented minimum
+
+
+def _two_notes(tmp_path) -> note_utils.NoteSource:
+    with open(f"{tmp_path}/dxr.ndjson", "w", encoding="utf8") as f:
+        add_dxr("1", "hello world", f)
+        add_dxr("2", "has fever", f)
+    return note_utils.NoteSource([tmp_path])
+
+
+@mock.patch("boto3.client")
+def test_bedrock_structured_output_falls_back_for_big_schemas(
+    mock_client, tmp_path, mock_db_config
+):
+    """A schema over Bedrock's limits is left to the prompt, with a single notice"""
+    too_many_optional = {f"field_{i}": "string" for i in range(13)}
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path, ["hello_world"], schema=nlp_utils.object_schema(**too_many_optional)
+    )
+    model = nlp_utils.MockModel(mock_client, provider="bedrock", model_id="claude-opus55")
+    model.mock_bedrock_response("{}", mode="text", stop_reason="end_turn")
+
+    builder, output = nlp_utils.run_workflow(
+        workflow_path,
+        mock_db_config,
+        notes=_two_notes(tmp_path),
+        nlp_config=model.nlp_config(),
+    )
+
+    assert builder.stats.got_response[0] == 2
+    for call in model._boto.converse.call_args_list:
+        assert "outputConfig" not in call[1]
+        assert "toolConfig" not in call[1]  # these models reject a forced tool
+    output = " ".join(output.split())  # undo rich's line wrapping
+    assert output.count("too complex for Bedrock's structured output") == 1
+    assert "an object with 13 optional properties, over the limit of 12" in output
+
+
+@mock.patch("boto3.client")
+def test_bedrock_structured_output_falls_back_when_rejected(mock_client, tmp_path, mock_db_config):
+    """A schema Bedrock rejects is resent without it, and left to the prompt from then on"""
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path, ["hello_world"], schema=nlp_utils.object_schema(hello="number")
+    )
+    model = nlp_utils.MockModel(mock_client, provider="bedrock", model_id="claude-opus55")
+    model.mock_bedrock_response('{"hello": 0.5}', mode="text", stop_reason="end_turn")
+    model._boto.exceptions.ClientError = botocore.exceptions.ClientError
+    rejection = botocore.exceptions.ClientError(
+        {"Error": {"Code": "ValidationException", "Message": "compiled grammar is too large"}},
+        "Converse",
+    )
+    answer = model._boto.converse.return_value
+    model._boto.converse.side_effect = [rejection, answer, answer]
+
+    builder, output = nlp_utils.run_workflow(
+        workflow_path,
+        mock_db_config,
+        notes=_two_notes(tmp_path),
+        nlp_config=model.nlp_config(concurrency=1),  # so the calls come in a set order
+    )
+
+    assert builder.stats.got_response[0] == 2
+    sent_schema = ["outputConfig" in call[1] for call in model._boto.converse.call_args_list]
+    assert sent_schema == [True, False, False]
+    output = " ".join(output.split())  # undo rich's line wrapping
+    assert output.count("too complex for Bedrock's structured output") == 1
+    assert "(compiled grammar is too large)" in output
 
 
 @nlp_utils.mock_env("azure")

@@ -264,6 +264,10 @@ class NlpNotePool:
             )
 
         self._dispatcher = dispatch.PromptDispatcher(nlp_config)
+        # Before any note goes out, let each endpoint set up for the schemas it'll be asked for
+        schemas = [task.response_schema for task in tables.values()]
+        for endpoint in self._dispatcher.endpoints:
+            endpoint.model_client.provider.prepare(schemas)
         # A representative model, for the fields that are identical across endpoints (model ID,
         # batching support). Actual prompting always goes through the pool.
         self._model_client = self._dispatcher.endpoints[0].model_client

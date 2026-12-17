@@ -13,6 +13,9 @@ class BedrockModel(ProviderModel):
     bedrock_id: str  # Bedrock model ID or inference profile, e.g. "us.anthropic.claude-opus-5-5"
     cache: bool = True  # accepts cachePoint blocks
     schema: bool = True  # accepts our forced JSON tool (toolChoice)
+    # Constrain answers with Bedrock's native structured output (outputConfig) instead of the
+    # forced JSON tool. Needed by models that reject a forced toolChoice. Overrides `schema`.
+    structured_output: bool = False
     temperature: bool = True  # False for models that hard-error when sent a temperature
 
 
@@ -78,6 +81,8 @@ MODELS: dict[str, BedrockModel] = {
             output_tokens=0.011,
         ),
         batches=False,
+        # Rejects a forced toolChoice, use structured output instead
+        structured_output=True,
         # Any non-default temperature is a hard error
         temperature=False,
     ),
@@ -107,6 +112,8 @@ MODELS: dict[str, BedrockModel] = {
             output_tokens=0.022,
         ),
         batches=False,
+        # Rejects a forced toolChoice, use structured output instead
+        structured_output=True,
         temperature=False,
     ),
     "claude-haiku55": BedrockModel(
@@ -121,6 +128,9 @@ MODELS: dict[str, BedrockModel] = {
             output_tokens=0.00055,
         ),
         batches=False,
+        # Accepts the forced tool too, but structured output guarantees a schema-shaped answer.
+        # (It also lets Haiku think before answering, which a forced tool call skips.)
+        structured_output=True,
         temperature=False,
     ),
 }

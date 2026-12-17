@@ -210,6 +210,11 @@ class Provider(abc.ABC):
     def post_init_check(self) -> None:
         pass  # pragma: no cover
 
+    # Called once, before any prompt, with every response schema the run will use - so a
+    # provider can do any per-schema setup up front, rather than racing to do it mid-run
+    def prepare(self, schemas: Iterable[type[BaseModel]]) -> None:
+        pass
+
     @abc.abstractmethod
     def prompt(self, system: str, user: str, schema: type[BaseModel]) -> PromptResponse:
         pass  # pragma: no cover

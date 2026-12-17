@@ -225,6 +225,8 @@ You can pass these to Cumulus Library when building a study and any NLP workflow
 | `--nlp-model` | `azure` | `bedrock` | `local` | Batching |
 |---|---|---|---|---|
 | `claude-haiku55` | | ✓ | | |
+| `claude-opus55` | | ✓ | | |
+| `claude-sonnet55` | | ✓ | | |
 | `gpt-oss-120b` | ✓ | ✓ | ✓ | `bedrock` |
 | `gpt6-luna` | ✓ | | | |
 | `gpt62-sol` | ✓ | | | |
@@ -249,6 +251,53 @@ Choosing a provider that a model doesn't support stops the build with an error.
 
 Some further arguments are only useful while you are *writing* a study, and are hidden behind
 dev mode. See [Study Development Mode](#study-development-mode) below.
+
+#### Schema Limitations
+
+Every answer, from any model, is checked against your provided `response_schema`.
+Answers that don't match it are retried or reported as usual.
+How *strictly* responses adhere to the schema depends on the model/provider.
+
+**Current Azure models, and local models**
+Send your schema as a strict JSON schema response format, which constrains every answer to
+valid JSON in the shape of your schema.
+
+**Claude 5.5 models (`claude-haiku55`, `claude-opus55`, `claude-sonnet55`) on Bedrock**
+Will use Bedrock's structured output, which constrains the answer to your schema.
+However, structured output supports only part of JSON Schema, so Cumulus adjusts the 
+schema it sends at run-time to restrict the following:
+
+- Numeric and length limits (`minimum`, `maximum`, `minLength`, `maxLength`, `multipleOf`,
+  `maxItems`, `minItems` above 1), unsupported string formats, and regex patterns that use
+  lookaround, backreferences or word boundaries are removed from the request and noted in the
+  field's description instead. They are still enforced when the answer is checked.
+- Small integer ranges (20 values or fewer) become a list of allowed values, so they stay enforced.
+- Every object is closed to extra fields.
+
+Bedrock also limits schema size. On Opus 5.5 (December 2026), it allowed at most:
+
+- 24 optional properties per schema (a shared definition counts once)
+- 16 properties with union types (`anyOf`, or a nullable type list)
+- 12 optional properties in any single object, in practice
+
+Very large schemas can also be rejected for making too large a grammar.
+If your schema is over these limits, or Bedrock rejects it, Cumulus prints a notice and,
+for the rest of the run, sends the schema only in the prompt, with no guarantee.
+To keep the guarantee, keep each object to 12 optional fields or fewer, use fewer nullable
+fields, or split a very large schema into several tables.
+
+Other things to expect:
+
+- The first request with a new schema can take up to about 90 seconds while Bedrock compiles it.
+  Bedrock then caches the compiled schema for 24 hours.
+
+References:
+
+- Amazon Bedrock: [Structured output](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html)
+- Anthropic: [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+  (JSON Schema limitations, schema complexity limits, and how the SDKs adjust schemas)
+- Anthropic: [Tool use overview](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
+  (forcing a tool call with `tool_choice`)
 
 ### Going Faster
 
