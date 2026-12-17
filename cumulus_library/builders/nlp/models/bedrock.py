@@ -68,13 +68,16 @@ MODELS: dict[str, BedrockModel] = {
     "claude-sonnet55": BedrockModel(
         bedrock_id="us.anthropic.claude-sonnet-5-5",
         prices=TokenPrices(
-            date=datetime.date(2026, 10, 27),
+            # https://aws.amazon.com/bedrock/pricing/ for us-east-1
+            date=datetime.date(2026, 12, 17),
             new_input_tokens=0.0022,
             cache_read_input_tokens=0.00011,
-            cache_written_input_tokens=0.0044,
+            cache_written_input_tokens=0.00275,  # 5-minute cache writes (what we request)
             output_tokens=0.011,
         ),
         batches=False,
+        # Any non-default temperature is a hard error
+        temperature=False,
     ),
     "claude-opus48": BedrockModel(
         bedrock_id="us.anthropic.claude-opus-4-8",
@@ -93,10 +96,11 @@ MODELS: dict[str, BedrockModel] = {
     "claude-opus55": BedrockModel(
         bedrock_id="us.anthropic.claude-opus-5-5",
         prices=TokenPrices(
-            date=datetime.date(2026, 9, 2),
+            # https://aws.amazon.com/bedrock/pricing/ for us-east-1
+            date=datetime.date(2026, 12, 17),
             new_input_tokens=0.0044,
             cache_read_input_tokens=0.00022,
-            cache_written_input_tokens=0.0088,
+            cache_written_input_tokens=0.0055,  # 5-minute cache writes (what we request)
             output_tokens=0.022,
         ),
         batches=False,
@@ -105,10 +109,12 @@ MODELS: dict[str, BedrockModel] = {
     "claude-haiku55": BedrockModel(
         bedrock_id="us.anthropic.claude-haiku-5-5",
         prices=TokenPrices(
-            date=datetime.date(2026, 9, 2),
+            # https://aws.amazon.com/bedrock/pricing/ for us-east-1
+            # (For prompts up to 100K tokens - longer ones are billed at 5x)
+            date=datetime.date(2026, 12, 17),
             new_input_tokens=0.00011,
-            cache_read_input_tokens=0.0000011,
-            cache_written_input_tokens=0.00022,
+            cache_read_input_tokens=0.000011,
+            cache_written_input_tokens=0.0001375,  # 5-minute cache writes (what we request)
             output_tokens=0.00055,
         ),
         batches=False,

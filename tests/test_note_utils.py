@@ -267,6 +267,14 @@ def test_catalogs_hold_their_providers_models(provider, model_type):
         assert type(model) is model_type, f"{model_id} in the {provider} catalog"
 
 
+@pytest.mark.parametrize("model_id", ["claude-haiku55", "claude-opus55", "claude-sonnet55"])
+def test_claude_55_models_send_no_temperature(model_id):
+    """
+    Every Claude 5.5 model rejects a non-default temperature with a hard error.
+    """
+    assert models.get_model(model_id, "bedrock").temperature is False
+
+
 @mock.patch("boto3.client")
 def test_model_builds_its_provider_from_the_catalog(mock_client):
     config = note_utils.NlpConfig({"nlp_provider": "bedrock", "nlp_model": "claude-opus55"})
