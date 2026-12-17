@@ -11,7 +11,7 @@ from cumulus_library import note_utils
 from cumulus_library.builders.nlp import caching, models, providers
 
 
-class Model:
+class ModelClient:
     """
     One model on one provider endpoint: sends prompts through the NLP cache, tracks spend.
     """
@@ -54,12 +54,12 @@ class Model:
         return response
 
 
-def create_model(config: note_utils.NlpConfig, *, deployment: str | None = None) -> Model:
+def create_model(config: note_utils.NlpConfig, *, deployment: str | None = None) -> ModelClient:
     """
     Builds a model bound to a single endpoint, validating it with a live request.
 
     :keyword deployment: which Azure deployment to talk to (defaults to the first configured)
     """
-    instance = Model(config, deployment=deployment)
+    instance = ModelClient(config, deployment=deployment)
     instance.post_init_check()
     return instance

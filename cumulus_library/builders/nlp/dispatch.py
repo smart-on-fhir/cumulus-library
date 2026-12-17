@@ -65,11 +65,11 @@ class StuckError(Exception):
 class Endpoint:
     """
     One place we can send requests, plus the state used to back off from it.
-    Tracks lock state, cooldown, and the model object that actually issues requests.
+    Tracks lock state, cooldown, and the ModelClient object that actually issues requests.
     """
 
-    def __init__(self, model: model_client.Model, name: str):
-        self.model = model
+    def __init__(self, model_client: model_client.ModelClient, name: str):
+        self.model_client = model_client
         self.name = name
         # Wall clock (monotonic) before which no worker should send to this endpoint. Set by
         # whichever worker sees a rate limit, and respected by every worker sharing the
@@ -202,17 +202,17 @@ class PromptDispatcher:
         endpoints = []
         for deployment in deployments:
             model = model_client.create_model(nlp_config, deployment=deployment)
-            endpoints.append(Endpoint(model=model, name=deployment or nlp_config.model))
+            endpoints.append(Endpoint(model_client=model, name=deployment or nlp_config.model))
         return endpoints
 
     @property
     def token_stats(self) -> providers.TokenStats:
-        return providers.sum_token_stats(endpoint.model.stats for endpoint in self.endpoints)
+        return providers.sum_token_stats(endpoint.model_client.stats for endpoint in self.endpoints)
 
     @property
     def token_prices(self) -> models.TokenPrices | None:
         # Every endpoint runs the same model, so prices are identical across them.
-        return self.endpoints[0].model.prices
+        return self.endpoints[0].model_client.prices
 
     def submit(self, prompt: providers.Prompt, context: object) -> list[Result]:
         """Queues a prompt, returning any results that had to be drained to make room.
@@ -300,7 +300,7 @@ class PromptDispatcher:
         for attempt in range(MAX_THROTTLE_RETRIES + 1):
             endpoint.wait_for_cooldown()
             try:
-                return endpoint.model.prompt(prompt)
+                return endpoint.model_client.prompt(prompt)
             except Exception as exc:
                 if not providers.is_rate_limit_error(exc):
                     raise

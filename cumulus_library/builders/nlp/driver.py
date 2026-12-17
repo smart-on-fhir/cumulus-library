@@ -266,8 +266,8 @@ class NlpNotePool:
         self._dispatcher = dispatch.PromptDispatcher(nlp_config)
         # A representative model, for the fields that are identical across endpoints (model ID,
         # batching support). Actual prompting always goes through the pool.
-        self._model = self._dispatcher.endpoints[0].model
-        self._provider = self._model.provider
+        self._model_client = self._dispatcher.endpoints[0].model_client
+        self._provider = self._model_client.provider
 
         try:
             if self._config.use_batching and not self._provider.supports_batches:
@@ -390,7 +390,7 @@ class NlpNotePool:
         # Note that this intentionally does not use get_table_name_for_task(). This namespace names
         # a folder of cached NLP responses in the user's PHI dir - if we renamed it, every
         # existing cached response would be orphaned (and re-running would cost real money).
-        return f"{self._config.target}__{task_name}_v{task.version}_{self._model.model_id}"
+        return f"{self._config.target}__{task_name}_v{task.version}_{self._model_client.model_id}"
 
     def _make_prompt(self, task_name: str, task: workflow.NlpTask, text: str) -> providers.Prompt:
         system, user = render_prompt(task, text)
@@ -442,7 +442,7 @@ class NlpNotePool:
             # Since this date is stored as a string, use UTC time for easy comparisons
             "generated_on": datetime.datetime.now(datetime.UTC).isoformat(),
             "task_version": task.version,
-            "model": self._model.model_id,
+            "model": self._model_client.model_id,
             "system_fingerprint": response.fingerprint,
             "result": parsed,
         }

@@ -401,7 +401,7 @@ def test_retry_after_header_drives_cooldown():
 
     # Confirm the suggestion actually reaches the endpoint, rather than the default. The bound
     # is loose on purpose - what matters is that we waited ~0.25s and not DEFAULT_COOLDOWN's 5.
-    endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
     before = time.monotonic()
     endpoint.start_cooldown(providers.retry_after_seconds(rate_limit({"Retry-After": "0.25"})))
     assert 0 < endpoint.cooldown_until - before < 1
@@ -445,7 +445,7 @@ def test_default_cooldown_backs_off_exponentially():
     """
     waits = []
     for attempt in range(nlp_dispatch.MAX_THROTTLE_RETRIES + 1):
-        endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+        endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
         before = time.monotonic()
         endpoint.start_cooldown(None, attempt=attempt)  # None = server gave no guidance
         waits.append(endpoint.cooldown_until - before)
@@ -455,7 +455,7 @@ def test_default_cooldown_backs_off_exponentially():
     assert waits == sorted(waits), "each attempt should back off further than the last"
 
     # A server-provided wait is trusted as-is, not multiplied by the attempt number.
-    endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
     before = time.monotonic()
     endpoint.start_cooldown(1.5, attempt=3)
     assert round(endpoint.cooldown_until - before, 1) == 1.5
@@ -463,7 +463,7 @@ def test_default_cooldown_backs_off_exponentially():
 
 def test_capped_cooldown_is_explained():
     """Ignoring the server's requested wait shouldn't be silent."""
-    endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
 
     console_output = io.StringIO()
     with contextlib.redirect_stdout(console_output):
@@ -478,7 +478,7 @@ def test_capped_cooldown_is_explained():
     assert endpoint.cooldown_until - time.monotonic() <= nlp_dispatch.MAX_COOLDOWN_SECONDS
 
     # Our own backoff is ours to cap, so hitting the ceiling that way says nothing.
-    quiet = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-b")
+    quiet = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-b")
     console_output = io.StringIO()
     with contextlib.redirect_stdout(console_output):
         quiet.start_cooldown(None, attempt=99)
@@ -502,7 +502,7 @@ def test_stuck_worker_does_not_freeze_the_run(monkeypatch):
     model = mock.MagicMock()
     model.prompt.side_effect = prompt
     model.model_id = "gpt-oss-120b"
-    endpoint = nlp_dispatch.Endpoint(model=model, name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=model, name="dep-a")
 
     dispatcher = nlp_dispatch.PromptDispatcher.__new__(nlp_dispatch.PromptDispatcher)
     dispatcher.endpoints = [endpoint]
@@ -542,7 +542,7 @@ def test_cooldown_extends_the_stuck_deadline(monkeypatch):
     """A note waiting out a rate limit is patient, not wedged, and must not be dropped."""
     monkeypatch.setattr(nlp_dispatch, "STUCK_NOTE_SECONDS", 0.05)
 
-    endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
     dispatcher = nlp_dispatch.PromptDispatcher.__new__(nlp_dispatch.PromptDispatcher)
     dispatcher.endpoints = [endpoint]
     dispatcher.stuck_dropped = 0
@@ -605,7 +605,7 @@ def test_stuck_note_is_dropped_when_nothing_is_cooling_down(monkeypatch):
     monkeypatch.setattr(nlp_dispatch, "MAX_STUCK_EXTENSIONS", 2)
 
     # The note is waiting on a worker that is not cooling down, so it is stuck rather than patient.
-    endpoint = nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")
+    endpoint = nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")
     dispatcher = nlp_dispatch.PromptDispatcher.__new__(nlp_dispatch.PromptDispatcher)
     dispatcher.endpoints = [endpoint]
     dispatcher.stuck_dropped = 0
@@ -630,7 +630,7 @@ def test_request_timeout_is_not_counted_as_stuck(monkeypatch):
     monkeypatch.setattr(nlp_dispatch, "STUCK_NOTE_SECONDS", 5)
 
     dispatcher = nlp_dispatch.PromptDispatcher.__new__(nlp_dispatch.PromptDispatcher)
-    dispatcher.endpoints = [nlp_dispatch.Endpoint(model=mock.MagicMock(), name="dep-a")]
+    dispatcher.endpoints = [nlp_dispatch.Endpoint(model_client=mock.MagicMock(), name="dep-a")]
     dispatcher.stuck_dropped = 0
     dispatcher._pending = collections.deque()
 
@@ -663,14 +663,14 @@ def test_bedrock_concurrency(mock_client):
     nlp_config = nlp_mocker.nlp_config()
     # Calling the model generation will assign a boto client, but we don't care
     # about using the model itself
-    model_client.Model(nlp_config)
+    model_client.ModelClient(nlp_config)
     assert nlp_config.cli_concurrency is None
     assert nlp_config.concurrency == 1
     passed_config = mock_client.call_args[1]["config"]._user_provided_options
     assert "max_pool_connections" not in passed_config.keys()
 
     nlp_config = nlp_mocker.nlp_config(concurrency=10)
-    model_client.Model(nlp_config)
+    model_client.ModelClient(nlp_config)
     assert nlp_config.cli_concurrency == 10
     assert nlp_config.concurrency == 10
     passed_config = mock_client.call_args[1]["config"]._user_provided_options
