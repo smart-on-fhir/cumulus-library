@@ -10,6 +10,7 @@ import string
 import tempfile
 import types
 import typing
+import urllib.parse
 
 import cumulus_fhir_support as cfs
 import pyarrow
@@ -129,6 +130,28 @@ def run_nlp(
     stats.token_prices = pool.token_prices
 
     return stats
+
+
+_ABSOLUTE_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def _to_relative_ref(ref: str) -> str | None:
+    """
+    Reduces an absolute-URL reference to its relative form: Type/id
+
+    For example, https://example.org/fhir/Patient/1/_history/2 becomes Patient/1.
+    Other references are returned as they are.
+    Returns None if an absolute URL has no Type/id in it, since there is nothing we can anonymize.
+    """
+    if not _ABSOLUTE_URL.match(ref):
+        return ref
+
+    parts = [part for part in urllib.parse.urlsplit(ref).path.split("/") if part]
+    if "_history" in parts:
+        parts = parts[: parts.index("_history")]
+    if len(parts) < 2:
+        return None
+    return "/".join(parts[-2:])
 
 
 def _get_model_name_sql_safe(nlp_config: note_utils.NlpConfig) -> str:
@@ -303,7 +326,11 @@ class NlpNotePool:
     def _convert_to_anon_ids(self, refs: list[str]) -> list[str]:
         for i, ref in enumerate(refs):
             if ref is not None:
-                id_to_check = ref.split("/")[1]
+                # FHIR allows absolute references (https://example.org/fhir/Patient/1), but
+                # anon_ref only understands the relative form (Patient/1)
+                ref = refs[i] = _to_relative_ref(ref)
+            if ref is not None:
+                id_to_check = ref.split("/")[1] if "/" in ref else ""
                 # Ids are expected to be 64 char hex values
                 if len(id_to_check) != 64 or not all(x in string.hexdigits for x in id_to_check):
                     refs[i] = cfs.anon_ref(ref, self._config.salt)
