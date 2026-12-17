@@ -224,10 +224,19 @@ You can pass these to Cumulus Library when building a study and any NLP workflow
 
 | `--nlp-model` | `azure` | `bedrock` | `local` | Batching |
 |---|---|---|---|---|
+| `claude-haiku55` | | ✓ | | |
+| `gpt-oss-120b` | ✓ | ✓ | ✓ | `bedrock` |
+| `gpt6-luna` | ✓ | | | |
+| `gpt62-sol` | ✓ | | | |
+| `llama4-scout` | ✓ | ✓ | ✓ (experimental) | `bedrock` |
+
+Below are models that are technically supported but are on their way towards official deprecation:
+
+| `--nlp-model` | `azure` | `bedrock` | `local` | Batching |
+|---|---|---|---|---|
 | `claude-opus48` | | ✓ | | |
 | `claude-sonnet45` | | ✓ | | `bedrock` |
 | `claude-sonnet46` | | ✓ | | `bedrock` |
-| `gpt-oss-120b` | ✓ | ✓ | ✓ | `bedrock` |
 | `gpt35` | ✓ | | | |
 | `gpt4` | ✓ | | | |
 | `gpt4o` | ✓ | | | `azure` |
@@ -235,7 +244,6 @@ You can pass these to Cumulus Library when building a study and any NLP workflow
 | `gpt54` | ✓ | | | |
 | `gpt54-mini` | ✓ | | | |
 | `gpt54-nano` | ✓ | | | |
-| `llama4-scout` | ✓ | ✓ | ✓ (experimental) | `bedrock` |
 
 Choosing a provider that a model doesn't support stops the build with an error.
 

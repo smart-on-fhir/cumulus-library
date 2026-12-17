@@ -106,6 +106,33 @@ MODELS: dict[str, AzureModel] = {
         batches=False,
         temperature=False,  # reasoning models only accept their default temperature
     ),
+    # The GPT-6 cheap tiers. Azure Batch doesn't offer either.
+    "gpt6-luna": AzureModel(
+        azure_id="gpt-6-luna",
+        prices=TokenPrices(
+            # https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/
+            # "GPT-6 Luna 2026-09-22 Global"
+            date=datetime.date(2026, 12, 17),
+            new_input_tokens=0.00010,
+            cache_read_input_tokens=0.00001,
+            output_tokens=0.00050,
+        ),
+        batches=False,
+        temperature=False,  # reasoning models only accept their default temperature
+    ),
+    "gpt62-sol": AzureModel(
+        azure_id="gpt-6.2-sol",
+        prices=TokenPrices(
+            # https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/
+            # TODO: these are GPT-6 Sol's prices. Confirm GPT-6.2 Sol's on the page above.
+            date=datetime.date(2026, 12, 17),
+            new_input_tokens=0.002,
+            cache_read_input_tokens=0.0002,
+            output_tokens=0.010,
+        ),
+        batches=False,
+        temperature=False,  # reasoning models only accept their default temperature
+    ),
     "gpt-oss-120b": AzureModel(
         azure_id="gpt-oss-120b",
         prices=TokenPrices(
