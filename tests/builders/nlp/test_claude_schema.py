@@ -201,6 +201,15 @@ def _object(optional: int, unions: int = 0) -> dict:
             },
             None,
         ),
+        # Objects inside an array count too
+        (
+            {
+                "type": "object",
+                "properties": {"mentions": {"type": "array", "items": _object(13)}},
+                "required": ["mentions"],
+            },
+            "an object with 13 optional properties, over the limit of 12",
+        ),
         # anyOf counts as a union too
         (
             {
