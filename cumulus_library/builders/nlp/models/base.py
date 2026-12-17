@@ -29,3 +29,5 @@ class ProviderModel:
 
     prices: TokenPrices | None = None  # None when we don't know them (or it's free, like local)
     batches: bool = True  # batch inference, if the provider offers it for this model
+    # On its way out: still runs, but warns when chosen and is listed apart in --nlp-model's help
+    deprecated: bool = False

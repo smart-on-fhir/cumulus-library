@@ -27,6 +27,36 @@ def model_ids() -> list[str]:
     return sorted(set().union(*MODELS_BY_PROVIDER.values()))
 
 
+def deprecated_model_ids() -> list[str]:
+    """
+    Every model ID that all of its providers have marked deprecated.
+    """
+    return [
+        model_id
+        for model_id in model_ids()
+        if all(
+            catalog[model_id].deprecated
+            for catalog in MODELS_BY_PROVIDER.values()
+            if model_id in catalog
+        )
+    ]
+
+
+def deprecation_notice(model_id: str | None, provider: str | None) -> str | None:
+    """
+    A warning to show if this model is deprecated on this provider, else None.
+
+    Never raises: a missing or unknown model is reported later, where the run builds its model.
+    """
+    model = MODELS_BY_PROVIDER.get(provider or "local", {}).get(model_id)
+    if not model or not model.deprecated:
+        return None
+    return (
+        f"The '{model_id}' model is deprecated on the '{provider or 'local'}' provider. "
+        "It still works for now, but support for it may be removed in a future version."
+    )
+
+
 def _check_model_id(model_id: str | None) -> None:
     if not model_id:
         raise errors.CumulusLibraryError("An NLP model ID must be provided (using --nlp-model).")

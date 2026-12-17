@@ -30,6 +30,7 @@ MODELS: dict[str, AzureModel] = {
         ),
         batches=False,
         schema=False,
+        deprecated=True,
     ),
     "gpt4": AzureModel(
         azure_id="gpt-4",
@@ -41,6 +42,7 @@ MODELS: dict[str, AzureModel] = {
             output_tokens=0.12,
         ),
         batches=False,
+        deprecated=True,
     ),
     "gpt4o": AzureModel(
         azure_id="gpt-4o",
@@ -52,6 +54,7 @@ MODELS: dict[str, AzureModel] = {
             cache_read_input_tokens=0.00125,
             output_tokens=0.01,
         ),
+        deprecated=True,
     ),
     "gpt5": AzureModel(
         azure_id="gpt-5",
@@ -65,6 +68,7 @@ MODELS: dict[str, AzureModel] = {
         ),
         batches=False,
         temperature=False,  # reasoning models only accept their default temperature
+        deprecated=True,
     ),
     "gpt54": AzureModel(
         azure_id="gpt-5.4",
@@ -79,6 +83,7 @@ MODELS: dict[str, AzureModel] = {
         ),
         batches=False,
         temperature=False,  # reasoning models only accept their default temperature
+        deprecated=True,
     ),
     "gpt54-mini": AzureModel(
         azure_id="gpt-5.4-mini",
@@ -92,6 +97,7 @@ MODELS: dict[str, AzureModel] = {
         ),
         batches=False,
         temperature=False,  # reasoning models only accept their default temperature
+        deprecated=True,
     ),
     "gpt54-nano": AzureModel(
         azure_id="gpt-5.4-nano",
@@ -105,13 +111,14 @@ MODELS: dict[str, AzureModel] = {
         ),
         batches=False,
         temperature=False,  # reasoning models only accept their default temperature
+        deprecated=True,
     ),
     # The GPT-6 cheap tiers. Azure Batch doesn't offer either.
     "gpt6-luna": AzureModel(
         azure_id="gpt-6-luna",
         prices=TokenPrices(
             # https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/
-            # "GPT-6 Luna 2026-09-22 Global"
+            # "6-luna" meters (short context, Standard, Global)
             date=datetime.date(2026, 12, 17),
             new_input_tokens=0.00010,
             cache_read_input_tokens=0.00001,
@@ -124,10 +131,10 @@ MODELS: dict[str, AzureModel] = {
         azure_id="gpt-6.2-sol",
         prices=TokenPrices(
             # https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/
-            # TODO: these are GPT-6 Sol's prices. Confirm GPT-6.2 Sol's on the page above.
+            # "6.2-sol" meters (short context, Standard, Global)
             date=datetime.date(2026, 12, 17),
             new_input_tokens=0.002,
-            cache_read_input_tokens=0.0002,
+            cache_read_input_tokens=0.0001,
             output_tokens=0.010,
         ),
         batches=False,

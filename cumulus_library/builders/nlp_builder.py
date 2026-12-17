@@ -7,10 +7,11 @@ import sys
 import cumulus_fhir_support as cfs
 import jambo
 import msgspec
+import rich
 
 import cumulus_library
 from cumulus_library import base_utils, errors, note_utils
-from cumulus_library.builders.nlp import driver, estimate, summary, tracking, workflow
+from cumulus_library.builders.nlp import driver, estimate, models, summary, tracking, workflow
 from cumulus_library.template_sql import base_templates
 
 # NLP is driven by a workflow config. See docs/workflows/nlp.md for more details
@@ -154,6 +155,7 @@ class NlpBuilder(cumulus_library.BaseTableBuilder):
         Unlike _run_nlp, this skips the study allowlist check: no note text goes to a model or
         lands in the database, so there's nothing for the allowlist to guard.
         """
+        self._warn_if_model_deprecated()
         result = estimate.estimate_nlp(
             self._notes,
             tables=self._tables_to_build,
@@ -163,7 +165,14 @@ class NlpBuilder(cumulus_library.BaseTableBuilder):
         estimate.print_estimate(result, nlp_config=self._nlp_config)
         return result
 
+    def _warn_if_model_deprecated(self) -> None:
+        notice = models.deprecation_notice(self._nlp_config.model, self._nlp_config.provider)
+        if notice:
+            rich.print(f"[yellow]NLP model deprecation notice[/yellow]: {notice}")
+
     def _run_nlp(self, config: cumulus_library.StudyConfig) -> None:
+        self._warn_if_model_deprecated()
+
         # Add some extra checks if we are writing to a database like Athena that does not hold PHI
         if not config.db.can_hold_original_ids():
             # Only let approved studies run NLP, just because NLP can easily allow PHI through,

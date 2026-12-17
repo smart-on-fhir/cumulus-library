@@ -53,6 +53,7 @@ MODELS: dict[str, BedrockModel] = {
             cache_written_input_tokens=0.004125,
             output_tokens=0.0165,
         ),
+        deprecated=True,
     ),
     "claude-sonnet46": BedrockModel(
         bedrock_id="us.anthropic.claude-sonnet-4-6",
@@ -64,6 +65,7 @@ MODELS: dict[str, BedrockModel] = {
             cache_written_input_tokens=0.004125,
             output_tokens=0.0165,
         ),
+        deprecated=True,
     ),
     "claude-sonnet55": BedrockModel(
         bedrock_id="us.anthropic.claude-sonnet-5-5",
@@ -92,6 +94,7 @@ MODELS: dict[str, BedrockModel] = {
         batches=False,
         # Opus 4.7 and later dropped temperature/top_p entirely - sending one is a hard error
         temperature=False,
+        deprecated=True,
     ),
     "claude-opus55": BedrockModel(
         bedrock_id="us.anthropic.claude-opus-5-5",

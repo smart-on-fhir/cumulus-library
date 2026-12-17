@@ -192,11 +192,33 @@ def requests_dev_mode(cli_args: list[str] | None = None) -> bool:
     return "--dev" in args
 
 
+def _current_nlp_models() -> list[str]:
+    deprecated = models.deprecated_model_ids()
+    return [model_id for model_id in models.model_ids() if model_id not in deprecated]
+
+
+def _nlp_model(value: str) -> str:
+    """
+    Accepts any known model, but only ever names the current (non-deprecated) ones.
+
+    argparse's own `choices` would list every allowed value in its error message, which would
+    advertise the deprecated models we're steering people away from.
+    """
+    if value not in models.model_ids():
+        raise argparse.ArgumentTypeError(
+            f"invalid choice: '{value}' (choose from {', '.join(_current_nlp_models())})"
+        )
+    return value
+
+
 def add_nlp_config(parser: argparse.ArgumentParser, dev: bool = False) -> None:
     group = parser.add_argument_group("NLP config")
+    # Getting a little fancy here so we can accept deprecated models,
+    # but not advertise them in the help text.
     group.add_argument(
         "--nlp-model",
-        choices=models.model_ids(),
+        type=_nlp_model,
+        metavar=f"{{{','.join(_current_nlp_models())}}}",
         help="Which model to use for NLP (must be provided when using NLP)",
     )
     group.add_argument(
