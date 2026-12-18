@@ -13,7 +13,6 @@ import datetime
 import json
 import pathlib
 import re
-import time
 from concurrent import futures
 
 import duckdb
@@ -323,10 +322,6 @@ class DuckDatabaseBackend(base.DatabaseBackend):
                 )
             utils.handle_concurrent_errors(res, self.db_type)
 
-        # This is a temporary workaround for cases where duckdb is still doing :something:
-        # after the threads have resolved, where if you try to recreate a table it may throw
-        # an error, which is only affecting the --statistics flag ¯\_(ツ)_/¯
-        time.sleep(0.25)
         return [x[1].result() for x in res]
 
     def create_schema(self, schema_name):
