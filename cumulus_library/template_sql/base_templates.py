@@ -17,6 +17,9 @@ class TableView(enum.Enum):
     VIEW = "VIEW"
 
 
+jinja_envs = {}
+
+
 def get_base_template(*args, **kwargs):
     """Legacy wrapper for get_template"""
     # TODO: Isolate this as sole library entrypoint after cutting over studies to use
@@ -39,11 +42,18 @@ def get_template(filename_stem: str, path: pathlib.Path | None = None, **kwargs:
         template = file.read()
         macro_paths = [base_path / "shared_macros"]
         if path:
+            key = path
             macro_paths.append(path)
-        loader = jinja2.FileSystemLoader(macro_paths)
-        env = jinja2.Environment(loader=loader).from_string(template)  # noqa: S701
-        env.globals["db_type"] = db_config.db_type
-        return env.render(**kwargs)
+        else:
+            key = base_path
+        if jinja_envs.get(key) is None:
+            loader = jinja2.FileSystemLoader(macro_paths)
+            env = jinja2.Environment(loader=loader)  # noqa: S701
+            env.globals["db_type"] = db_config.db_type
+            jinja_envs[key] = env
+        else:
+            env = jinja_envs[key]
+        return env.from_string(template).render(**kwargs)
 
 
 # All remaining functions are context-specific calls aimed at providing

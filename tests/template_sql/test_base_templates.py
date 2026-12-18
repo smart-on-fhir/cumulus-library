@@ -595,6 +595,7 @@ FROM read_parquet('./tests/test_data/*.parquet')""",
 )
 def test_ctas_from_parquet(expected, db_type, schema, table, cols, remote_types):
     db_config.db_type = db_type
+    base_templates.jinja_envs = {}
     query = base_templates.get_ctas_from_parquet_query(
         schema_name=schema,
         table_name=table,
