@@ -1,3 +1,5 @@
+.venv/
+
 /scratch/
 reference_sql/
 # This is a common destination for debugging sql generation
