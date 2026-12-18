@@ -52,6 +52,7 @@ dev = [
     "pre-commit",
     "pytest",
     "pytest-cov",
+    "pytest-profiling",
     "pytest-xdist",
     "responses",
     # if you update the sqlfluff version, also update .pre-commit-config.yaml
@@ -82,11 +83,10 @@ omit = [
 [tool.flit.sdist]
 include = [".sqlfluff"]
 
-[tool.pytest.ini_options]
-minversion = "6.0"
-testpaths = [
-    "tests",
-]
+[tool.pytest]
+plugins = ['pytest_profiling']
+min_version = "6.0"
+testpaths = ["test"]
 
 [tool.ruff]
 line-length = 100
