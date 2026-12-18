@@ -4,9 +4,11 @@ import dataclasses
 import datetime
 import json
 import os
+import re
 import tempfile
 import time
 import uuid
+from collections.abc import Iterable
 from typing import Self
 
 import boto3
@@ -17,6 +19,7 @@ from pydantic import BaseModel
 from cumulus_library import errors, note_utils
 from cumulus_library.builders.nlp import caching
 from cumulus_library.builders.nlp.models import BedrockModel
+from cumulus_library.builders.nlp.providers import claude_schema
 from cumulus_library.builders.nlp.providers.base import (
     MAX_RETRIES,
     Prompt,
@@ -50,6 +53,16 @@ class BedrockProvider(Provider):
 
     BATCH_POLL_TIME = 60 * 5  # 5 minutes
 
+    # The first request with a new structured-output schema waits while Bedrock compiles it
+    # (up to ~90s), on top of the answer itself. Bedrock recommends at least 120s, see
+    # https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
+    # (botocore's default is 60s). We add headroom for long answers, thinking included.
+    STRUCTURED_OUTPUT_READ_TIMEOUT = 200
+
+    # How Bedrock words a structured-output schema rejection (a ValidationException), e.g.
+    # "compilation exceeded limits: Schema is too complex" or "compiled grammar is too large"
+    _SCHEMA_REJECTION = re.compile(r"schema|grammar", re.IGNORECASE)
+
     def __init__(
         self,
         model_name: str,
@@ -57,6 +70,7 @@ class BedrockProvider(Provider):
         concurrency: int | None = None,
         supports_cache: bool = True,
         supports_schema: bool = True,
+        supports_structured_output: bool = False,
         supports_temperature: bool = True,
         max_batch_count: int | None = None,
         batch_s3_uri: str | None = None,
@@ -66,12 +80,18 @@ class BedrockProvider(Provider):
         self.model_name = model_name
         self.supports_cache = supports_cache
         self.supports_schema = supports_schema
+        self.supports_structured_output = supports_structured_output
         self.supports_temperature = supports_temperature
+        # Each response schema's structured-output form (as sent, a JSON string), filled in by
+        # prepare(). A schema missing from here is left to the prompt alone.
+        self._structured_schemas: dict[type[BaseModel], str] = {}
         # Adaptive mode adds client-side rate limiting on top of retries, so a throttled
         # endpoint slows us down instead of us hammering it harder.
         base_config = {"retries": {"max_attempts": MAX_RETRIES, "mode": "adaptive"}}
         if concurrency:
             base_config["max_pool_connections"] = concurrency
+        if supports_structured_output:
+            base_config["read_timeout"] = self.STRUCTURED_OUTPUT_READ_TIMEOUT
         config = botocore.config.Config(**base_config)
         self.client = boto3.client(
             "bedrock-runtime",
@@ -102,6 +122,7 @@ class BedrockProvider(Provider):
             concurrency=config.cli_concurrency,
             supports_cache=model.cache,
             supports_schema=model.schema,
+            supports_structured_output=model.structured_output,
             supports_temperature=model.temperature,
             max_batch_count=config.chunksize if model.batches else None,
             batch_s3_uri=config.bedrock_batch_s3_uri,
@@ -145,7 +166,21 @@ class BedrockProvider(Provider):
         if use_cache:
             args["system"].append({"cachePoint": {"type": "default"}})
 
-        if self.supports_schema:
+        if self.supports_structured_output:
+            # Native structured output: the answer comes back as text that matches the schema.
+            # A schema it can't take is left to the prompt alone (the forced tool isn't an option
+            # here, since these models reject a forced toolChoice).
+            # See https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
+            if structured_schema := self._structured_schemas.get(schema):
+                args["outputConfig"] = {
+                    "textFormat": {
+                        "type": "json_schema",
+                        "structure": {
+                            "jsonSchema": {"schema": structured_schema, "name": "response"},
+                        },
+                    },
+                }
+        elif self.supports_schema:
             args["toolConfig"] = {
                 "tools": [
                     {
@@ -168,6 +203,25 @@ class BedrockProvider(Provider):
 
         return args
 
+    def prepare(self, schemas: Iterable[type[BaseModel]]) -> None:
+        """Converts each schema for structured output, skipping any over Bedrock's limits."""
+        if not self.supports_structured_output:
+            return
+        for schema in schemas:
+            structured_schema = claude_schema.transform_schema(schema)
+            if reason := claude_schema.check_limits(structured_schema):
+                self._notify_unstructured(schema, reason)
+            else:
+                self._structured_schemas[schema] = json.dumps(structured_schema)
+
+    @staticmethod
+    def _notify_unstructured(schema: type[BaseModel], reason: str) -> None:
+        print_error(
+            f"The '{schema.__name__}' response schema is too complex for Bedrock's structured "
+            f"output ({reason}). For the rest of this run, it will only be described in the "
+            "prompt, so answers are not guaranteed to match it (they are still validated)."
+        )
+
     def prompt(self, system: str, user: str, schema: type[BaseModel]) -> PromptResponse:
         args = self._converse_args(system, user, schema, use_cache=self.supports_cache)
         try:
@@ -175,6 +229,18 @@ class BedrockProvider(Provider):
         except self.client.exceptions.ClientError as e:
             if is_rate_limit_error(e):
                 raise  # leave throttling as-is, so the dispatcher can cool down and retry it
+            message = e.response["Error"]["Message"]
+            if (
+                "outputConfig" in args
+                and e.response["Error"]["Code"] == "ValidationException"
+                and self._SCHEMA_REJECTION.search(message)
+            ):
+                # Some schemas under our size checks still fail to compile. Don't lose the note
+                # over it: drop the schema for the rest of the run, and resend without it.
+                # (pop() is atomic, so only one of several threads rejected at once says so.)
+                if self._structured_schemas.pop(schema, None) is not None:
+                    self._notify_unstructured(schema, message)
+                return self.prompt(system, user, schema)
             raise errors.CumulusLibraryError(
                 f"{e.response['Error']['Code']} Exception raised when handling {user}:\n\n"
                 f"{e.response['Error']['Message']}"
@@ -209,19 +275,26 @@ class BedrockProvider(Provider):
                 answer = schema.model_validate(raw_json)
                 break
             if "text" in content:
-                # Do a little work to find the JSON in the middle of a text response.
-                # Usually, it is formatted with some markdown (at least in llama4 and gpt-oss).
-                text = content["text"]
-                pieces = text.split("```")
-                if len(pieces) == 3:
-                    text = pieces[1].removeprefix("json")
                 # This might raise a validation error, but that's caught in upper layers.
-                answer = schema.model_validate_json(text)
+                answer = schema.model_validate_json(self._json_from_text(content["text"]))
                 break
         else:
             raise ValueError("no response content found")
 
         return PromptResponse(answer, usage=call_usage)
+
+    @staticmethod
+    def _json_from_text(text: str) -> str:
+        """Finds the JSON in a text response.
+
+        Usually, it is formatted with some markdown (at least in llama4 and gpt-oss): a code fence,
+        maybe with prose around it, and sometimes without a closing fence at all.
+        """
+        pieces = text.split("```")
+        if len(pieces) > 1:
+            # The first fenced part: after the opening fence, up to the closing one (if any)
+            text = pieces[1].removeprefix("json")
+        return text
 
     # Flow: add_to_batch() appends Converse-format records to a local JSONL file per table.
     # Sending a batch uploads that file to S3 and starts a CreateModelInvocationJob, which writes

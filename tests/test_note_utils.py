@@ -1,4 +1,5 @@
 import binascii
+import dataclasses
 import json
 import os
 from unittest import mock
@@ -267,6 +268,23 @@ def test_catalogs_hold_their_providers_models(provider, model_type):
         assert type(model) is model_type, f"{model_id} in the {provider} catalog"
 
 
+@pytest.mark.parametrize("model_id", ["claude-haiku55", "claude-opus55", "claude-sonnet55"])
+def test_claude_55_models_send_no_temperature(model_id):
+    """
+    Every Claude 5.5 model rejects a non-default temperature with a hard error.
+    """
+    assert models.get_model(model_id, "bedrock").temperature is False
+
+
+@pytest.mark.parametrize("model_id", ["claude-haiku55", "claude-opus55", "claude-sonnet55"])
+def test_claude_55_models_use_structured_output(model_id):
+    """
+    Opus and Sonnet 5.5 reject a forced tool call, so they need native structured output.
+    Haiku 5.5 accepts either, but only structured output guarantees a schema-shaped answer.
+    """
+    assert models.get_model(model_id, "bedrock").structured_output is True
+
+
 @mock.patch("boto3.client")
 def test_model_builds_its_provider_from_the_catalog(mock_client):
     config = note_utils.NlpConfig({"nlp_provider": "bedrock", "nlp_model": "claude-opus55"})
@@ -294,3 +312,47 @@ def test_models_prices_for():
     assert models.prices_for("gpt-oss-120b", "local") is None
     with pytest.raises(errors.CumulusLibraryError, match="Unknown NLP model ID"):
         models.prices_for("nope", "azure")
+
+
+def test_models_deprecation():
+    assert "gpt54" in models.deprecated_model_ids()
+    assert "gpt6-luna" not in models.deprecated_model_ids()
+
+    assert "'gpt54' model is deprecated on the 'azure'" in models.deprecation_notice(
+        "gpt54", "azure"
+    )
+    assert models.deprecation_notice("gpt6-luna", "azure") is None
+    # Missing, unknown, or not offered on that provider: no notice (and no error either)
+    assert models.deprecation_notice(None, "azure") is None
+    assert models.deprecation_notice("nope", "azure") is None
+    assert models.deprecation_notice("gpt54", "bedrock") is None
+
+
+def test_models_deprecated_on_one_provider_only():
+    """A model still current on some provider isn't listed as deprecated, but warns where it is."""
+    bedrock_oss = dataclasses.replace(models.bedrock.MODELS["gpt-oss-120b"], deprecated=True)
+    with mock.patch.dict(models.bedrock.MODELS, {"gpt-oss-120b": bedrock_oss}):
+        assert "gpt-oss-120b" not in models.deprecated_model_ids()
+        assert models.deprecation_notice("gpt-oss-120b", "bedrock")
+        assert models.deprecation_notice("gpt-oss-120b", "azure") is None
+
+
+def test_nlp_model_cli_hides_deprecated_models(capsys):
+    """Deprecated models are accepted, but neither help nor errors mention them."""
+    parser, _defaults = cli_parser.get_parser()
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["build", "--help"])
+    help_text = capsys.readouterr().out
+    assert "gpt6-luna" in help_text
+    assert "gpt54" not in help_text
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["build", "--target=my_study", "--nlp-model=nope"])
+    error_text = capsys.readouterr().err
+    assert "invalid choice: 'nope'" in error_text
+    assert "gpt6-luna" in error_text
+    assert "gpt54" not in error_text
+
+    args = parser.parse_args(["build", "--target=my_study", "--nlp-model=gpt54"])
+    assert args.nlp_model == "gpt54"

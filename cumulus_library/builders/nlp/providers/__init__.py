@@ -17,6 +17,7 @@ from cumulus_library.builders.nlp.providers.base import (
     sum_token_stats,
 )
 from cumulus_library.builders.nlp.providers.bedrock import BedrockProvider
+from cumulus_library.builders.nlp.providers.claude_schema import transform_schema
 from cumulus_library.builders.nlp.providers.openai_api import (
     AzureProvider,
     OpenAIProvider,
@@ -40,4 +41,5 @@ __all__ = [
     "print_error",
     "retry_after_seconds",
     "sum_token_stats",
+    "transform_schema",
 ]

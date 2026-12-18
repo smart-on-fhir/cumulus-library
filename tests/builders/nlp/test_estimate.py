@@ -131,6 +131,12 @@ def test_estimate_batch_pricing(tmp_path, mock_db_config, model, provider):
     assert "batch pricing (0.5x)" in output
 
 
+@pytest.mark.parametrize("model,warned", [("gpt4o", True), ("gpt6-luna", False)])
+def test_estimate_warns_for_deprecated_models(tmp_path, mock_db_config, model, warned):
+    _result, output = run_estimate(tmp_path, mock_db_config, make_config(model, "azure"))
+    assert ("NLP model deprecation notice" in output) == warned
+
+
 @pytest.mark.parametrize("provider", ["local", None])
 def test_estimate_local_has_no_cost(tmp_path, mock_db_config, provider):
     result, output = run_estimate(tmp_path, mock_db_config, make_config("gpt-oss-120b", provider))

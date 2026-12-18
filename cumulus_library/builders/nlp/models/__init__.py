@@ -15,6 +15,8 @@ from cumulus_library.builders.nlp.models.bedrock import BedrockModel
 from cumulus_library.builders.nlp.models.local import LocalModel
 from cumulus_library.builders.nlp.models.registry import (
     MODELS_BY_PROVIDER,
+    deprecated_model_ids,
+    deprecation_notice,
     find_model,
     get_model,
     model_ids,
@@ -28,6 +30,8 @@ __all__ = [
     "LocalModel",
     "ProviderModel",
     "TokenPrices",
+    "deprecated_model_ids",
+    "deprecation_notice",
     "find_model",
     "get_model",
     "model_ids",

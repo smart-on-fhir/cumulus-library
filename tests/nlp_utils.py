@@ -160,7 +160,11 @@ class MockModel:
         return note_utils.NlpConfig(args)
 
     def mock_bedrock_response(
-        self, value: dict | str, stop_reason: str = "tool_use", mode: str = "json"
+        self,
+        value: dict | str,
+        stop_reason: str = "tool_use",
+        mode: str = "json",
+        reasoning: bool = False,
     ) -> None:
         response = {
             "stopReason": stop_reason,
@@ -177,6 +181,8 @@ class MockModel:
             response["output"] = {"message": {"content": [{"toolUse": {"input": value}}]}}
         else:
             response["output"] = {"message": {"content": []}}
+        if reasoning:  # a (redacted) thinking block ahead of the answer
+            response["output"]["message"]["content"].insert(0, {"reasoningContent": {}})
         self._boto.converse.return_value = response
 
     def mock_openai_model_list(self, models: list[str] | None = None, fail: bool = False) -> None:
