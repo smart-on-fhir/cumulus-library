@@ -5,6 +5,7 @@ import copy
 import importlib.util
 import os
 import pathlib
+import subprocess
 import sys
 
 import cumulus_fhir_support as cfs
@@ -343,6 +344,21 @@ def run_cli(args: dict):
         except requests.RequestException as e:  # pragma: no cover
             rich.print(str(e))
             sys.exit()
+    elif args["action"] == "install":
+        allowlist = base_utils.get_study_allowlist()
+        target = args["target"]
+        if target not in allowlist.keys():
+            sys.exit(
+                f"{args['target']} is not an official cumulus library study.\n"
+                f"Available studies: {', '.join(allowlist.keys())}"
+            )
+        if allowlist[target] is None:
+            rich.print(f"{target} is installed with cumulus-library.")
+        else:
+            subprocess_args = [sys.executable, "-m", "pip", "install", allowlist[target]]
+            if args["path"]:
+                subprocess_args = [*subprocess_args, "--target", args["path"]]
+            subprocess.check_call(subprocess_args)  # noqa: S603
 
     # all other actions require connecting to the database
     else:

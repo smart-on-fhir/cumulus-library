@@ -1387,10 +1387,6 @@ def test_cli_version_bump_skips_nlp_cache(mock_client, tmp_path, mock_cache_dir)
     assert upload_result(1) == [({"hello": 2},)]
 
 
-@mock.patch.dict(
-    os.environ,
-    clear=True,
-)
 @mock.patch("cumulus_library.cli.run_cli")
 def test_load_args_from_file(mock_cli):
     config_path = str(pathlib.Path(__file__).parent / "test_data/cli-args.toml")
@@ -1410,3 +1406,31 @@ def test_load_args_from_file(mock_cli):
         ]
     )
     assert mock_cli.call_args[0][0]["schema_name"] == "bar"
+
+
+@pytest.mark.parametrize(
+    "args,expected,raises",
+    [
+        (["install", "-t", "core"], None, does_not_raise()),
+        (
+            ["install", "-t", "umls"],
+            ["-m", "pip", "install", "cumulus_library_umls"],
+            does_not_raise(),
+        ),
+        (
+            ["install", "-t", "umls", "-p", "/studies"],
+            ["-m", "pip", "install", "cumulus_library_umls", "--target", "/studies"],
+            does_not_raise(),
+        ),
+        (["install", "-t", "not-a-study"], [], pytest.raises(SystemExit)),
+    ],
+)
+@mock.patch("subprocess.check_call")
+def test_install_package(mock_call, args, expected, raises):
+    with raises:
+        cli.main(args)
+        subprocess_call = mock_call.call_args
+        if expected is not None:
+            # Extract the call args and remove the path to system python
+            subprocess_call = subprocess_call[0][0][1:]
+        assert subprocess_call == expected

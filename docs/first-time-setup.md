@@ -15,7 +15,7 @@ nav_order: 1
 See the [AWS setup guide](./aws-setup.md) for more information on this.
 3. An Athena database populated by
 [Cumulus ETL](https://docs.smarthealthit.org/cumulus/etl/)
-version 1.0 or later
+version 4.0 or later
 
 ## Installation
 
@@ -41,6 +41,8 @@ loading data into analytics packages.
 - `generate-sql` and `generate-md` both create documentation artifacts, for
 users authoring studies
 - `version` will provide the installed version of `cumulus-library` and all present studies
+- `install` lets you install official cumulus studies direct from the CLI (this is mostly for
+when you're using cumulus-library in a container)
 
 You can use `--target` to specify a specific study to be run. You can use `--study-dir`
 with most arguments to target a directory where you are working on studies/working with
@@ -107,6 +109,47 @@ cumulus-library export --target core ./path/to/my/data/dir/
 And this will download some example count aggregates to the `data_export` directory
 inside of this repository. There's only a few tables, but this will give you an idea
 of what kind of output to expect.
+
+## Running via docker
+
+We provide an official docker container you can elect to use for running Cumulus Library.
+Any of the commands you see elsewhere in this documentation can be run via docker,
+with the following adjustments:
+- Generally the form of the command will be something like:
+```bash
+docker run --rm cumulus-library [otherargs]
+ ```
+- Cumulus library is normally used with studies that are distributed separately. You
+can add those to the container in one of two ways:
+  - Install those studies via pip on the host and then volume mount them to the container:
+```bash
+pip install cumulus-library-my-study
+set CUMULUS_STUDY_PATH=$(python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+docker run --rm \
+    --volume $CUMULUS_STUDY_PATH:/studies \
+    smartonfhir/cumulus-library \
+    [build/clean/export]
+    -s /studies \
+    [any other args]
+```
+  - Install those studies using the library's built in install command to add studies on each run:
+```bash
+docker run --rm \
+    --entrypoint /bin/bash \
+    smartonfhir/cumulus-library \
+    -c "cumulus-library install -t [study] && cumulus-library [build/export/upload] -t [study] [any other args]"
+```
+  - Install these studies with cumulus-library and persist them for future runs with a bind mount
+  [if you are using this approach, you must use the `/studies` directory inside the container:
+```bash
+docker run --rm \
+    --volume ~/cumulus-library-studies:/studies \
+    smartonfhir/cumulus-library install -t [study] -p /studies
+
+docker run --rm \
+    --volume ~/cumulus-library-studies:/studies \
+    smartonfhir/cumulus-library build -t [study] [other study args]
+```
 
 ## Next steps
 

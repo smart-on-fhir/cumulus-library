@@ -627,6 +627,16 @@ AWS Athena, the following order of preference is used to select credentials:
 
     add_config_file_argument(version)
 
+    # Install a study (for containers only)
+
+    install = actions.add_parser("install", help="Install a released cumulus study")
+    add_target_argument(install)
+    install.add_argument(
+        "-p",
+        "--path",
+        help=("Specify an alternate directory to install studies into."),
+    )
+
     defaults = {
         "profile": "default",
         "work_group": "cumulus",
