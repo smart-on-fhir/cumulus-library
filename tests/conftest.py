@@ -25,6 +25,7 @@ import s3fs
 
 from cumulus_library import base_utils, cli, databases, study_manifest
 from cumulus_library.actions import builder
+from cumulus_library.template_sql import base_templates
 
 # Useful constants
 
@@ -318,6 +319,11 @@ def debug_diff_tables(cols, found, ref, pos=0):
 def mock_env():
     with mock.patch.dict(os.environ, MOCKED_AWS_ENV, clear=True):
         yield
+
+
+@pytest.fixture(autouse=True)
+def reset_jinja_envs():
+    base_templates.jinja_envs = {}
 
 
 @pytest.fixture
