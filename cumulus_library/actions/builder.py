@@ -901,19 +901,14 @@ def _check_query_for_errors(
     filename: str,
     nlp_prefix_allowed: bool = False,
 ):
-    try:
-        table = str(sqlglot.parse_one(query, dialect=config.db.db_type).find(sqlglot.exp.Table))
-    except sqlglot.errors.ParseError:
-        _query_error(
-            config,
-            manifest,
-            query,
-            filename,
-            "This query is not a valid SQL query. Check the query against a database "
-            "for more debugging information.",
-        )
-    if (
-        manifest.get_schema_aware_prefix_with_seperator() not in table
+    if schema := manifest.get_dedicated_schema():
+        table_regex = schema + r"*.[a-zA-Z_\"]*"
+    else:
+        table_regex = r"[a-zA-Z_]*__[a-zA-Z_]*"
+
+    table = re.search(table_regex, query)
+    if table is None or (
+        manifest.get_schema_aware_prefix_with_seperator() not in table[0]
         and manifest.get_schema_aware_prefix_with_seperator() != ""
     ):
         _query_error(
@@ -926,7 +921,7 @@ def _check_query_for_errors(
         )
     protected_keywords = [x for x in enums.ProtectedTableKeywords]
     if any(
-        f"{manifest.get_study_prefix()}__{word.value}_" in table for word in protected_keywords
+        f"{manifest.get_study_prefix()}__{word.value}_" in query for word in protected_keywords
     ) and isinstance(
         sqlglot.parse_one(query, dialect=config.db.db_type), sqlglot.expressions.Create
     ):
@@ -941,14 +936,15 @@ def _check_query_for_errors(
             "immediately after the double underscore.\n Reserved words: "
             f"{[word.value for word in enums.ProtectedTableKeywords]}",
         )
-    if table.count("__") > 1:
+
+    if re.search(r"[a-zA-Z]*__[a-zA-Z]*__[a-zA-Z]*", query) is not None:
         _query_error(
             config,
             manifest,
             query,
             filename,
-            "This query contains a table name with more than one '__' in it. "
+            "This query contains a table or column name with more than one '__' in it. "
             "Double underscores are reserved for special use cases. Please "
-            "rename this table so the only double underscore is after the "
+            "rename this so the only double underscore is after the "
             f"study prefix, e.g. `{manifest.get_study_prefix()}__`",
         )
