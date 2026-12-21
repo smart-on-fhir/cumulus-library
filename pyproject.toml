@@ -50,6 +50,7 @@ dev = [
     "pre-commit",
     # if you update the sqlfluff version, also update .pre-commit-config.yaml
     "sqlfluff >= 3.4.2, <4.2",
+    {include-group="test"}
 ]
 test = [
     "httpx",
@@ -86,8 +87,8 @@ omit = [
 include = [".sqlfluff"]
 
 [tool.pytest]
-required_plugins = ['pytest_profiling']
-minversion = "6.0"
+required_plugins = ['pytest-profiling']
+minversion = "9.0"
 testpaths = ["tests"]
 
 [tool.ruff]
