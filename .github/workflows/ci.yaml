@@ -16,44 +16,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   unittest:
-    name: unit tests
-    strategy:
-      matrix:
-        python-version: ["3.11","3.12","3.13", "3.14"]
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Python 
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install "." --group dev
-      - name: Test with pytest
-        run: |
-          python -m pytest -n auto --cov-report xml --cov=cumulus_library tests
-      - name: Log missing coverage
-        run: |
-          coverage report -m --skip-covered
-      - name: Generate coverage report
-        if: ${{ github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name  == 'smart-on-fhir/cumulus-library' }}
-        uses: orgoro/coverage@v3.3.1
-        with:
-            coverageFile: coverage.xml
-            token: ${{ secrets.GITHUB_TOKEN }}
-            thresholdAll: 1
-            thresholdNew: 1
-            thresholdModified: 1
-            title: "Python Coverage: for details and failures, see the Log Missing Coverage CI step"
-      - name: Check coverage threshold (external only)
-        if: ${{github.event.pull_request.head.repo.full_name  != 'smart-on-fhir/cumulus-library' }}
-        run: |
-          coverage report -m --skip-covered --fail-under=100
+    uses: smart-on-fhir/smart-actions/.github/workflows/unit-testing-template.yaml@main
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      PYTHON_VERSIONS: '["3.11","3.12","3.13", "3.14"]'
+      PROJECT_NAME: cumulus_library
 
   lint:
     uses: smart-on-fhir/smart-actions/.github/workflows/linting-template.yaml@main

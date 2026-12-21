@@ -84,9 +84,9 @@ omit = [
 include = [".sqlfluff"]
 
 [tool.pytest]
-plugins = ['pytest_profiling']
-min_version = "6.0"
-testpaths = ["test"]
+required_plugins = ['pytest-profiling']
+minversion = "9.0"
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
