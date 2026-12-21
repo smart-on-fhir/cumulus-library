@@ -149,15 +149,17 @@ Use `task_versions` to avoid mixing results produced by different versions of a 
 config_type = "nlp_wide"
 
 [tables.treatment]
-task_versions = [7]
+task_versions = [8]
 # Collections to UNNEST before selecting, in order. Each hangs off the previous one.
 unnest_paths = [
-    { path = "rx_annotations", alias = "med" },
+    { path = "rx_annotations", alias = "med", ordinality = "rx_annotation_ordinal" },
     { path = "rx_adverse_drug_events", alias = "ade", root = "med", join = "left" },
 ]
 columns = [
+    { expr = "rx_annotation_ordinal", alias = "rx_annotation_ordinal", sql_type = "bigint" },
     { path = "rx_class.rx_class", root = "med" },
     { path = "rx_start_date.rx_start_date", root = "med" },
+    { path = "rx_course_event.rx_course_ended_bool", root = "med", sql_type = "boolean" },
     { path = "ade", root = "ade" },
 ]
 ```
@@ -171,6 +173,12 @@ Every wide table starts with the same seven columns: `note_ref`, `encounter_ref`
 - `alias`: the name later entries and columns use (default: the last segment of `path`).
 - `root`: what the path hangs off: `result`, or an earlier alias (default: the previous entry).
 - `join`: `cross` (default) drops a note whose list is empty; `left` keeps one row with `NULL`s.
+- `ordinality`: a name for each element's position in its list, counting from 1 (`UNNEST ... WITH
+  ORDINALITY`). It isn't a column by itself: select it with an `expr` column, as above. Use it when
+  a list can hold two elements with the same values (two courses of the same drug, say). Rows are
+  `DISTINCT`, so without the position those elements would be merged into one row. Under a `left`
+  join, an empty list gives a `NULL` position. It must not clash with any alias or other
+  `ordinality`, and can't be `nlp` or `result`.
 
 **`columns`** — each entry is a path string (shorthand for `{ path = "..." }`) or a table with:
 
@@ -198,13 +206,13 @@ in every database you build against (Athena and DuckDB). The source table is alw
 config_type = "nlp_highlight"
 
 [tables.treatment]
-task_versions = [7]
+task_versions = [8]
 
 [[tables.treatment.mentions]]
 ls_variable_name = "Medication"
 ls_subvalue_name = "Medication Class"
 path = "rx_class.rx_class"
-span_path = ["rx_class.spans", "rx_status.spans"]
+span_path = ["rx_class.spans", "rx_start_date.spans", "rx_course_event.spans"]
 within = ["rx_annotations"]
 require = "nota"
 ```
@@ -222,7 +230,7 @@ Each `[[mentions]]` entry becomes one `SELECT`:
 - `span_path`: where the spans are. A single string gives one row per span. A list merges several
   span arrays into one span (from the earliest start to the latest end), giving one row per mention.
   Use the list form when one thing in Label Studio is described by several sibling concepts whose
-  text is scattered through the note (like a medication's class, status and response).
+  text is scattered through the note (like a medication's class, start date and course event).
 - `within`: lists to unnest before reaching the mention. Omit it when the mention is directly
   under `result`.
 - `require`: when to keep the row. `not_null` (value is present), `not_mentioned` (value is not
