@@ -45,18 +45,20 @@ mlflow = [
     "mlflow >= 3",
 ]
 dev = [
-    "httpx",
-    "moto[s3] >= 5",
     # if you update the ruff version, also update .pre-commit-config.yaml
     "ruff < 0.18",
     "pre-commit",
+    # if you update the sqlfluff version, also update .pre-commit-config.yaml
+    "sqlfluff >= 3.4.2, <4.2",
+]
+test = [
+    "httpx",
+    "moto[s3] >= 5",
     "pytest",
     "pytest-cov",
     "pytest-profiling",
     "pytest-xdist",
     "responses",
-    # if you update the sqlfluff version, also update .pre-commit-config.yaml
-    "sqlfluff >= 3.4.2, <4.2",
     "time-machine",
     {include-group="mlflow"}
 ]
