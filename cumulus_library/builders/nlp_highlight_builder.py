@@ -34,5 +34,5 @@ class NlpHighlightBuilder(base_flatten_builder.BaseFlattenBuilder):
         """
         Every highlight table has the same flat shape, so the empty one is a constant
         """
-        cols = base_flatten_utils.HIGHLIGHT_COLUMNS
-        return cols, ["varchar"] * len(cols)
+        types = base_flatten_utils.HIGHLIGHT_COLUMN_TYPES
+        return list(types), list(types.values())

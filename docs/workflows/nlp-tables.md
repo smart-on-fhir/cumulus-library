@@ -179,7 +179,9 @@ Every wide table starts with the same seven columns: `note_ref`, `encounter_ref`
 - `root`: `result`, or an `unnest_paths` alias. Defaults to the last unnest, or `result` if there
   are none.
 - `transform`: a single-argument SQL function to wrap the value in, like `UPPER`.
-- `sql_type`: the column's type if the table has to be created empty (default `varchar`).
+- `sql_type`: the column's type (default `varchar`). Any other type is `CAST` to, so the column has
+  the same type whether the table is built from source tables or created empty because there are
+  none yet.
 
 For a value that no single path can express, use raw SQL instead of `path`:
 

@@ -104,6 +104,21 @@ def test_column_options():
     assert col["alias"] == "kk"
 
 
+@pytest.mark.parametrize(
+    ("declared", "normalized"),
+    [
+        ("VARCHAR", "varchar"),
+        ("Varchar", "varchar"),
+        # Only varchar's spelling is canonical: other types keep their case, field names included
+        ("AS VARCHAR)", "AS VARCHAR)"),
+    ],
+)
+def test_sql_type_canonicalizes_varchar_only(declared, normalized):
+    """The template CASTs anything but exactly 'varchar', so 'VARCHAR' must not cause a CAST"""
+    _, [col] = columns({"path": "v", "sql_type": declared})
+    assert col["sql_type"] == normalized
+
+
 def test_expr_column_is_kept_verbatim():
     _, [col] = columns({"expr": "nlp.result.a OR nlp.result.b", "alias": "either"})
     assert col == {"expr": "nlp.result.a OR nlp.result.b", "alias": "either", "sql_type": "varchar"}

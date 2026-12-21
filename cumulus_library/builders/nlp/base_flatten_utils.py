@@ -34,31 +34,38 @@ from cumulus_library.builders.nlp import pydantic_primitives
 SOURCE_ALIAS = "nlp"
 RESULT_ROOT = f"{SOURCE_ALIAS}.result"
 
-# The leading columns of every wide table, in order. Fixed by the template and downstream of
-# the NLP driver's output schema, so that every wide table shares the same leading shape.
-METADATA_COLUMNS = [
-    "note_ref",
-    "encounter_ref",
-    "subject_ref",
-    "origin",
-    "generated_on",
-    "task_version",
-    "system_fingerprint",
-]
+# The types the NLP driver writes its metadata columns with (see driver.get_schema_for_task).
+# An empty flattened table declares the same ones, so that its schema matches a populated one.
+TASK_VERSION_TYPE = "integer"
 
-# The columns of every highlight table, in order. Fixed by the template.
-HIGHLIGHT_COLUMNS = [
-    "note_ref",
-    "subject_ref",
-    "generated_on",
-    "task_version",
-    "system_fingerprint",
-    "origin",
-    "label",
-    "span",
-    "sublabel_name",
-    "sublabel_value",
-]
+# The leading columns of every wide table, in order, with their types. Fixed by the template
+# and downstream of the NLP driver's output schema, so that every wide table shares the same
+# leading shape.
+METADATA_COLUMN_TYPES = {
+    "note_ref": "varchar",
+    "encounter_ref": "varchar",
+    "subject_ref": "varchar",
+    "origin": "varchar",
+    "generated_on": "varchar",
+    "task_version": TASK_VERSION_TYPE,
+    "system_fingerprint": "varchar",
+}
+METADATA_COLUMNS = list(METADATA_COLUMN_TYPES)
+
+# The columns of every highlight table, in order, with their types. Fixed by the template.
+HIGHLIGHT_COLUMN_TYPES = {
+    "note_ref": "varchar",
+    "subject_ref": "varchar",
+    "generated_on": "varchar",
+    "task_version": TASK_VERSION_TYPE,
+    "system_fingerprint": "varchar",
+    "origin": "varchar",
+    "label": "varchar",
+    "span": "varchar",
+    "sublabel_name": "varchar",
+    "sublabel_value": "varchar",
+}
+HIGHLIGHT_COLUMNS = list(HIGHLIGHT_COLUMN_TYPES)
 
 # How an UNNESTed collection joins to its root. 'cross' drops a mention whose list is empty;
 # 'left' keeps one row with NULLs, as for a medication's adverse events.
@@ -110,8 +117,9 @@ class ColumnSpec(msgspec.Struct, **_STRUCT_OPTIONS):
     so it must be valid in every backend the study builds against (Athena and DuckDB). The
     source table is always aliased ``nlp``.
 
-    ``sql_type`` is the column type used when there are no source tables and an empty table has
-    to be created instead (default varchar).
+    ``sql_type`` is the column's type (default varchar). Any other type is CAST to on the
+    populated path and used as-is when there are no source tables and an empty table has to be
+    created instead, so both paths produce the same schema.
     """
 
     path: str | None = None
@@ -322,6 +330,10 @@ def normalize_wide_table(
         else:
             raise errors.NlpTableConfigError(f"{owner}: a column needs a `path` or an `expr`")
         entry.setdefault("sql_type", "varchar")
+        # The template CASTs anything that isn't exactly 'varchar', so canonicalize its
+        # spelling. Other types are kept as written (a row type's field names are in there).
+        if entry["sql_type"].lower() == "varchar":
+            entry["sql_type"] = "varchar"
         normalized.append(entry)
 
     aliases = METADATA_COLUMNS + [c["alias"] for c in normalized]

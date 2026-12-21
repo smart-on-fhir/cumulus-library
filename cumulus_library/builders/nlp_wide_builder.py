@@ -40,10 +40,10 @@ class NlpWideBuilder(base_flatten_builder.BaseFlattenBuilder):
         The empty table has exactly the columns the populated one would
         """
         columns = normalized["output_columns"]
+        metadata = base_flatten_utils.METADATA_COLUMN_TYPES
         return (
-            # Get the metadata column names; use aliases for the data columns
-            base_flatten_utils.METADATA_COLUMNS + [c["alias"] for c in columns],
-            # Use varchar for all the metadata types, and the types the columns would have
-            ["varchar"] * len(base_flatten_utils.METADATA_COLUMNS)
-            + [c["sql_type"] for c in columns],
+            # The metadata column names, then the aliases of the data columns
+            list(metadata) + [c["alias"] for c in columns],
+            # The types the NLP driver writes the metadata with, then the declared column types
+            list(metadata.values()) + [c["sql_type"] for c in columns],
         )

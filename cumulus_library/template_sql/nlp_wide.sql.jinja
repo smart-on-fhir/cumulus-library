@@ -26,6 +26,10 @@
                             a raw SQL expression AS <alias>, for computed columns that cannot
                             be expressed as a single path. The source table is always
                             aliased `nlp`.
+                      Every entry also has sql_type (default 'varchar'). Any other type
+                      wraps the value in CAST(... AS <sql_type>), so the populated table has
+                      the same column types as the empty one the builder creates when there
+                      are no source tables, whatever DDL the source table was created with.
 
   The standard columns are fixed here, not configurable, so every wide table shares the
   same leading shape and downstream SQL can rely on it.
@@ -45,11 +49,16 @@ SELECT DISTINCT
     nlp.system_fingerprint AS system_fingerprint
 {%- for column in output_columns %},
     {%- if column.expr is defined %}
-    {{ column.expr }} AS {{ column.alias }}
+        {%- set value = column.expr %}
     {%- elif column.transform is defined %}
-    {{ column.transform }}({{ column.root }}.{{ column.path }}) AS {{ column.alias }}
+        {%- set value = column.transform ~ '(' ~ column.root ~ '.' ~ column.path ~ ')' %}
     {%- else %}
-    {{ column.root }}.{{ column.path }} AS {{ column.alias }}
+        {%- set value = column.root ~ '.' ~ column.path %}
+    {%- endif %}
+    {%- if column.sql_type != 'varchar' %}
+    CAST({{ value }} AS {{ column.sql_type }}) AS {{ column.alias }}
+    {%- else %}
+    {{ value }} AS {{ column.alias }}
     {%- endif %}
 {%- endfor %}
 FROM

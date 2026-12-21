@@ -46,16 +46,24 @@ def write(tmp_path: pathlib.Path, text: str, name: str = "config.toml") -> pathl
     return path
 
 
-def make_nlp_table(db, task: str, model: str = "gpt_oss_120b", *, with_result: bool = True):
+DEFAULT_RESULT = (
+    "{'mentions': ["
+    "{'thing': 'a', 'kind': 'x', 'spans': [[0, 3], [5, 9]], 'other_spans': [[20, 25]]},"
+    "{'thing': 'b', 'kind': 'y', 'spans': [[10, 12]], 'other_spans': [[20, 25]]}"
+    "]}"
+)
+
+
+def make_nlp_table(
+    db,
+    task: str,
+    model: str = "gpt_oss_120b",
+    *,
+    with_result: bool = True,
+    result: str = DEFAULT_RESULT,
+):
     """Creates a minimal NLP result table, shaped like the ones NlpBuilder writes"""
-    result = (
-        "{'mentions': ["
-        "{'thing': 'a', 'kind': 'x', 'spans': [[0, 3], [5, 9]], 'other_spans': [[20, 25]]},"
-        "{'thing': 'b', 'kind': 'y', 'spans': [[10, 12]], 'other_spans': [[20, 25]]}"
-        "]}"
-        if with_result
-        else "'no result column here'"
-    )
+    result = result if with_result else "'no result column here'"
     col = "result" if with_result else "other"
     db.cursor().execute(
         f"CREATE TABLE {PREFIX}__nlp_{task}_{model} AS SELECT "
@@ -200,17 +208,6 @@ def test_highlight_merges_a_list_of_span_paths_into_one_span(tmp_path, mock_db_c
     ) == [("a", "0:25"), ("b", "10:25")]
 
 
-def test_highlight_columns_match_the_declared_shape(tmp_path, mock_db_config):
-    make_nlp_table(mock_db_config.db, "thing")
-    builder = nlp_highlight_builder.NlpHighlightBuilder(
-        toml_config_path=write(tmp_path, HIGHLIGHT_TOML)
-    )
-    run(builder, mock_db_config)
-
-    cols = rows(mock_db_config, f"DESCRIBE {PREFIX}__llm_thing_highlights")
-    assert [c[0] for c in cols] == base_flatten_utils.HIGHLIGHT_COLUMNS
-
-
 def test_one_table_per_entry_and_source_task_override(tmp_path, mock_db_config):
     """One task can feed several tables, when each names the task it reads from"""
     make_nlp_table(mock_db_config.db, "genetics")
@@ -315,34 +312,74 @@ def test_a_task_does_not_claim_the_tables_of_a_longer_task_name(tmp_path, mock_d
 
 
 ###############################################################################
-# No source tables yet
+# Declared column types
 ###############################################################################
-def test_wide_empty_table_has_the_same_columns_and_types(tmp_path, mock_db_config):
-    toml = """
-        config_type = "nlp_wide"
-        [tables.thing]
-        unnest_paths = ["mentions"]
-        columns = [
-            "thing",
-            { path = "count", sql_type = "integer" },
-            { expr = "1 = 1", alias = "flag", sql_type = "boolean" },
-        ]
-    """
-    builder = nlp_wide_builder.NlpWideBuilder(toml_config_path=write(tmp_path, toml))
+TYPED_WIDE_TOML = """
+    config_type = "nlp_wide"
+    [tables.thing]
+    unnest_paths = ["mentions"]
+    columns = [
+        "thing",
+        { path = "count", sql_type = "integer" },
+        { path = "padded", transform = "TRIM", sql_type = "integer" },
+        { expr = "mentions.flag = 'yes'", alias = "flag", sql_type = "boolean" },
+        { path = "thing", alias = "shouted", sql_type = "VARCHAR" },
+    ]
+"""
 
-    run(builder, mock_db_config)
+
+@pytest.mark.parametrize("populated", [False, True], ids=["empty", "populated"])
+def test_wide_columns_have_their_declared_types(tmp_path, mock_db_config, populated):
+    """
+    Whether or not source tables exist, the table has the same schema: the NLP driver's types
+    for the metadata, and sql_type for the data columns. The source stores `count` as a
+    string, so the populated path can only get INTEGER from the CAST.
+    """
+    if populated:
+        make_nlp_table(
+            mock_db_config.db,
+            "thing",
+            result="{'mentions': [{'thing': 'a', 'count': '3', 'padded': ' 4 ', 'flag': 'yes'}]}",
+        )
+    builder = nlp_wide_builder.NlpWideBuilder(toml_config_path=write(tmp_path, TYPED_WIDE_TOML))
+
+    [query] = run(builder, mock_db_config)
 
     cols = rows(mock_db_config, f"DESCRIBE {PREFIX}__llm_thing_wide")
+    data_cols = cols[len(base_flatten_utils.METADATA_COLUMNS) :]
     assert [(c[0], c[1]) for c in cols] == [
-        *[(c, "VARCHAR") for c in base_flatten_utils.METADATA_COLUMNS],
+        ("note_ref", "VARCHAR"),
+        ("encounter_ref", "VARCHAR"),
+        ("subject_ref", "VARCHAR"),
+        ("origin", "VARCHAR"),
+        ("generated_on", "VARCHAR"),
+        ("task_version", "INTEGER"),
+        ("system_fingerprint", "VARCHAR"),
         ("thing", "VARCHAR"),
         ("count", "INTEGER"),
+        ("padded", "INTEGER"),
         ("flag", "BOOLEAN"),
+        ("shouted", "VARCHAR"),
     ]
-    assert rows(mock_db_config, f"SELECT * FROM {PREFIX}__llm_thing_wide") == []
+    data = rows(
+        mock_db_config,
+        f"SELECT {', '.join(c[0] for c in data_cols)} FROM {PREFIX}__llm_thing_wide",
+    )
+    if populated:
+        # Only the declared non-varchar columns are wrapped, and the transform sits inside
+        assert "CAST(TRIM(mentions.padded) AS integer) AS padded" in query
+        # 'VARCHAR' is canonicalized, so it doesn't get a needless CAST
+        assert "mentions.thing AS shouted" in query
+        assert data == [("a", 3, 4, True, "a")]
+    else:
+        assert data == []
 
 
-def test_highlight_empty_table_has_the_standard_columns(tmp_path, mock_db_config):
+@pytest.mark.parametrize("populated", [False, True], ids=["empty", "populated"])
+def test_highlight_table_has_the_standard_columns_and_types(tmp_path, mock_db_config, populated):
+    """Whether or not source tables exist, every highlight table has the same schema"""
+    if populated:
+        make_nlp_table(mock_db_config.db, "thing")
     builder = nlp_highlight_builder.NlpHighlightBuilder(
         toml_config_path=write(tmp_path, HIGHLIGHT_TOML)
     )
@@ -350,7 +387,19 @@ def test_highlight_empty_table_has_the_standard_columns(tmp_path, mock_db_config
     run(builder, mock_db_config)
 
     cols = rows(mock_db_config, f"DESCRIBE {PREFIX}__llm_thing_highlights")
-    assert [c[0] for c in cols] == base_flatten_utils.HIGHLIGHT_COLUMNS
+    assert [(c[0], c[1]) for c in cols] == [
+        ("note_ref", "VARCHAR"),
+        ("subject_ref", "VARCHAR"),
+        ("generated_on", "VARCHAR"),
+        ("task_version", "INTEGER"),
+        ("system_fingerprint", "VARCHAR"),
+        ("origin", "VARCHAR"),
+        ("label", "VARCHAR"),
+        ("span", "VARCHAR"),
+        ("sublabel_name", "VARCHAR"),
+        ("sublabel_value", "VARCHAR"),
+    ]
+    assert bool(rows(mock_db_config, f"SELECT * FROM {PREFIX}__llm_thing_highlights")) == populated
 
 
 ###############################################################################
