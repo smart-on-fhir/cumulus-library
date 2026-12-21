@@ -8,20 +8,19 @@ from unittest import mock
 import pytest
 import time_machine
 
-from cumulus_library import base_utils, enums, errors, log_utils, study_manifest
+from cumulus_library import base_utils, enums, errors, study_manifest
 from cumulus_library.actions import builder, cleaner
 from cumulus_library.template_sql import base_templates, sql_utils
 from tests import testbed_utils
 
 
 @pytest.mark.parametrize(
-    "study_path,stats",
+    "study_path",
     [
-        ("./tests/test_data/study_valid/", False),
-        ("./tests/test_data/psm/", True),
+        ("./tests/test_data/study_valid/"),
     ],
 )
-def test_run_protected_table_builder(mock_db_config, study_path, stats):
+def test_run_protected_table_builder(mock_db_config, study_path):
     manifest = study_manifest.StudyManifest(study_path)
     builder.run_protected_table_builder(config=mock_db_config, manifest=manifest)
     tables = (
@@ -32,14 +31,6 @@ def test_run_protected_table_builder(mock_db_config, study_path, stats):
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.TRANSACTIONS.value}",) in tables
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.BUILD_SOURCE.value}",) in tables
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.TRANSACTIONS.value}",) in tables
-    if stats:
-        assert (
-            f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-        ) in tables
-    else:
-        assert (
-            f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-        ) not in tables
 
 
 @pytest.mark.parametrize(
@@ -150,65 +141,6 @@ def test_build_study(mock_db_config, study_path, verbose, expects, raises):
             .fetchall()
         )
         assert expects in tables
-
-
-@time_machine.travel("2024-01-01T00:00:00Z")
-@pytest.mark.parametrize(
-    "study_path,stats,previous,expects,raises",
-    [
-        (
-            "./tests/test_data/psm/",
-            False,
-            False,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-        (
-            "./tests/test_data/psm/",
-            False,
-            True,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-        (
-            "./tests/test_data/psm/",
-            True,
-            False,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-    ],
-)
-def test_run_psm_statistics_builders(
-    tmp_path, mock_db_stats_config, study_path, stats, previous, expects, raises
-):
-    with raises:
-        manifest = study_manifest.StudyManifest(pathlib.Path(study_path), data_path=tmp_path)
-        mock_db_stats_config.stats_build = stats
-        builder.run_protected_table_builder(
-            config=mock_db_stats_config,
-            manifest=manifest,
-        )
-        if previous:
-            log_utils.log_statistics(
-                config=mock_db_stats_config,
-                manifest=manifest,
-                table_type="psm",
-                table_name="psm_test__psm_encounter_2023_06_15",
-                view_name="psm_test__psm_encounter_covariate",
-            )
-        builder.build_study(
-            config=mock_db_stats_config, manifest=manifest, prepare=False, data_path=None
-        )
-        tables = (
-            mock_db_stats_config.db.cursor()
-            .execute("SELECT distinct(table_name) FROM information_schema.tables")
-            .fetchall()
-        )
-        if previous:
-            assert expects not in tables
-        else:
-            assert expects in tables
 
 
 @mock.patch("cumulus_library.builders.valueset_builder.ValuesetBuilder")

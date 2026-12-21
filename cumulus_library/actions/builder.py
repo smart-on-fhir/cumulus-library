@@ -33,7 +33,6 @@ from cumulus_library.builders import (
     nlp_highlight_builder,
     nlp_wide_builder,
     protected_table_builder,
-    psm_builder,
     valueset_builder,
 )
 from cumulus_library.template_sql import base_templates
@@ -640,9 +639,6 @@ def _run_workflow(
         )
         return ([], False)
 
-    # This open is a bit redundant with the open inside of the PSM builder,
-    # but we're letting it slide so that builders function similarly
-    # across the board
     safe_timestamp = base_utils.get_tablename_safe_iso_timestamp()
     with open(toml_path, "rb") as file:
         workflow_config = tomllib.load(file)
@@ -673,25 +669,6 @@ def _run_workflow(
         case "iqr":
             builder = iqr_builder.IqrBuilder(
                 toml_config_path=toml_path,
-            )
-        case "psm":
-            existing_stats = []
-            if not config.stats_build:
-                existing_stats = (
-                    config.db.cursor()
-                    .execute(
-                        "SELECT view_name FROM "  # noqa: S608
-                        f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}"
-                    )
-                    .fetchall()
-                )
-            if (target_table,) in existing_stats and not config.stats_build:
-                return ([], False)
-            builder = psm_builder.PsmBuilder(
-                toml_config_path=toml_path,
-                config=config,
-                workflow_config=workflow_config,
-                data_path=manifest.data_path / f"{manifest.get_study_prefix()}/psm",
             )
         case "valueset":
             builder = valueset_builder.ValuesetBuilder(
