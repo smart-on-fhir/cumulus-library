@@ -168,6 +168,83 @@ def test_wide_table_filters_task_versions(tmp_path, mock_db_config):
     assert rows(mock_db_config, f"SELECT * FROM {PREFIX}__llm_thing_wide") == []
 
 
+# Two identical courses of one drug, and a third whose event list is empty
+ORDINALITY_RESULT = (
+    "{'meds': ["
+    "{'drug': 'x', 'events': [{'event': 'rash'}]},"
+    "{'drug': 'x', 'events': [{'event': 'rash'}]},"
+    "{'drug': 'y', 'events': []}"
+    "]}"
+)
+
+
+def ordinality_toml(med_ordinality: str = "", event_ordinality: str = "") -> str:
+    """A meds -> events wide table, with optional ordinality on either unnest"""
+    med = f', ordinality = "{med_ordinality}"' if med_ordinality else ""
+    event = f', ordinality = "{event_ordinality}"' if event_ordinality else ""
+    ordinal_columns = "".join(
+        f', {{ expr = "{name}", alias = "{name}", sql_type = "bigint" }}'
+        for name in (med_ordinality, event_ordinality)
+        if name
+    )
+    return f"""
+        config_type = "nlp_wide"
+        [tables.thing]
+        unnest_paths = [
+            {{ path = "meds", alias = "med"{med} }},
+            {{ path = "events", alias = "event", root = "med", join = "left"{event} }},
+        ]
+        columns = [{{ path = "drug", root = "med" }}, "event"{ordinal_columns}]
+    """
+
+
+@pytest.mark.parametrize("with_ordinality", [False, True])
+def test_wide_ordinality_keeps_identical_elements_apart(tmp_path, mock_db_config, with_ordinality):
+    """
+    SELECT DISTINCT merges two identical list elements into one row, unless each one's
+    position in the list is selected alongside it
+    """
+    make_nlp_table(mock_db_config.db, "thing", result=ORDINALITY_RESULT)
+    toml = ordinality_toml("med_ordinal" if with_ordinality else "")
+    builder = nlp_wide_builder.NlpWideBuilder(toml_config_path=write(tmp_path, toml))
+
+    [query] = run(builder, mock_db_config)
+
+    table = f"{PREFIX}__llm_thing_wide"
+    if with_ordinality:
+        assert "UNNEST(nlp.result.meds) WITH ORDINALITY AS t_med (med, med_ordinal)" in " ".join(
+            query.split()
+        )
+        assert rows(
+            mock_db_config, f"SELECT med_ordinal, drug, event FROM {table} ORDER BY med_ordinal"
+        ) == [(1, "x", "rash"), (2, "x", "rash"), (3, "y", None)]
+    else:
+        assert "ORDINALITY" not in query
+        assert rows(mock_db_config, f"SELECT drug, event FROM {table} ORDER BY drug") == [
+            ("x", "rash"),
+            ("y", None),
+        ]
+
+
+def test_wide_ordinality_on_a_left_join_keeps_empty_lists(tmp_path, mock_db_config):
+    """An empty list still yields its one row through a LEFT join, with a NULL position"""
+    make_nlp_table(mock_db_config.db, "thing", result=ORDINALITY_RESULT)
+    toml = ordinality_toml("med_ordinal", "event_ordinal")
+    builder = nlp_wide_builder.NlpWideBuilder(toml_config_path=write(tmp_path, toml))
+
+    [query] = run(builder, mock_db_config)
+
+    assert (
+        "LEFT JOIN UNNEST(med.events) WITH ORDINALITY AS t_event (event, event_ordinal) ON TRUE"
+        in " ".join(query.split())
+    )
+    assert rows(
+        mock_db_config,
+        f"SELECT med_ordinal, event_ordinal, drug, event FROM {PREFIX}__llm_thing_wide"
+        " ORDER BY med_ordinal",
+    ) == [(1, 1, "x", "rash"), (2, 1, "x", "rash"), (3, None, "y", None)]
+
+
 def test_highlight_table_builds_one_row_per_span(tmp_path, mock_db_config):
     make_nlp_table(mock_db_config.db, "thing")
     builder = nlp_highlight_builder.NlpHighlightBuilder(

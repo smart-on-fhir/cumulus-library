@@ -526,8 +526,8 @@ tier = 2
 type_casts={"b": "VARCHAR"}
 unnest_paths =
     [
-        {"root": "nlp.result", "path": "meds", "alias": "med", "join": "cross"},
-        {"root": "med", "path": "events", "alias": "event", "join": "left"}
+        {"root": "nlp.result", "path": "meds", "alias": "med", "join": "cross", "ordinality": "med_ordinal"},
+        {"root": "med", "path": "events", "alias": "event", "join": "left", "ordinality": None}
     ]
 unnests = 
     [

@@ -97,12 +97,18 @@ class UnnestSpec(msgspec.Struct, **_STRUCT_OPTIONS):
     Only ``path`` is required; a bare string in ``unnest_paths`` is shorthand for
     ``{path = s}``. The alias defaults to the last segment of the path, and the root to the
     previous unnest's alias (or RESULT_ROOT for the first).
+
+    ``ordinality`` names a column holding each element's 1-based position in its list
+    (UNNEST ... WITH ORDINALITY). It is not an output column by itself: select it with an
+    ``expr`` column. It keeps elements with identical values apart, which the template's
+    SELECT DISTINCT would otherwise merge into one row.
     """
 
     path: str
     alias: str | None = None
     root: str | None = None
     join: JoinKind = "cross"
+    ordinality: str | None = None
 
 
 class ColumnSpec(msgspec.Struct, **_STRUCT_OPTIONS):
@@ -192,12 +198,16 @@ class HighlightWorkflow(msgspec.Struct, **_STRUCT_OPTIONS):
 # After normalization: what the templates receive
 ###############################################################################
 class NormalizedUnnest(TypedDict):
-    """An UnnestSpec after defaulting and validation: every key present, ready to render."""
+    """An UnnestSpec after defaulting and validation: every key present, ready to render.
+
+    ``ordinality`` is None when the collection has no position column.
+    """
 
     path: str
     alias: str
     root: str
     join: JoinKind
+    ordinality: str | None
 
 
 class NormalizedColumn(TypedDict, total=False):
@@ -267,6 +277,10 @@ def normalize_unnests(
     - ``auto_alias`` names each entry ``mention0``, ``mention1``, ... instead of deriving the
       alias from the path. Highlights number their aliases that way.
     - ``owner`` is the table name, used for error attribution.
+
+    Every alias and ordinality name lands in the same SQL scope, so they must all be distinct.
+    An ordinality name also can't be ``nlp`` (the source table's alias) or ``result`` (its
+    column), which a bare reference in an ``expr`` would be ambiguous with.
     """
     normalized: list[NormalizedUnnest] = []
     for entry in entries:
@@ -277,9 +291,23 @@ def normalize_unnests(
             entry.setdefault("alias", entry["path"].rsplit(".", 1)[-1])
         entry.setdefault("root", normalized[-1]["alias"] if normalized else RESULT_ROOT)
         entry.setdefault("join", "cross")
+        entry.setdefault("ordinality", None)
         if entry["root"] == "result":
             entry["root"] = RESULT_ROOT
+        if entry["ordinality"] in {SOURCE_ALIAS, "result"}:
+            raise errors.NlpTableConfigError(
+                f"{owner}: unnest {entry['alias']!r} can't name its ordinality"
+                f" {entry['ordinality']!r}, which the source table already uses"
+            )
         normalized.append(entry)
+
+    names = [u["alias"] for u in normalized] + [
+        u["ordinality"] for u in normalized if u["ordinality"]
+    ]
+    if duplicates := sorted({n for n in names if names.count(n) > 1}):
+        raise errors.NlpTableConfigError(
+            f"{owner}: unnest aliases and ordinality names must be distinct: {duplicates}"
+        )
     return normalized
 
 

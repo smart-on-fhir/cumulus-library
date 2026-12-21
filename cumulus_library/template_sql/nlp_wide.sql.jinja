@@ -17,6 +17,9 @@
                         join   -> 'cross' (default; a mention with an empty list yields no
                                   rows) or 'left' (an empty list still yields one row with
                                   NULLs, as for a medication's adverse events)
+                        ordinality -> None, or a column name for each element's 1-based
+                                  position in its list (UNNEST ... WITH ORDINALITY). Select it
+                                  with an expr column.
     output_columns -> ordered output columns after the standard  Each entry is one of:
                         {root, path, alias, transform?}
                             <transform>(<root>.<path>) AS <alias>, where root is
@@ -64,12 +67,19 @@ SELECT DISTINCT
 FROM
     {{ table_name }} AS nlp
 {%- for collection in unnest_paths %}
-    {%- if collection.join == 'left' %}
-    LEFT JOIN UNNEST({{ collection.root }}.{{ collection.path }})
-        AS t_{{ collection.alias }} ({{ collection.alias }}) ON TRUE
+    {%- if collection.ordinality %}
+        {%- set with_ordinality = ' WITH ORDINALITY' %}
+        {%- set row_columns = collection.alias ~ ', ' ~ collection.ordinality %}
     {%- else %}
-    CROSS JOIN UNNEST({{ collection.root }}.{{ collection.path }})
-        AS t_{{ collection.alias }} ({{ collection.alias }})
+        {%- set with_ordinality = '' %}
+        {%- set row_columns = collection.alias %}
+    {%- endif %}
+    {%- if collection.join == 'left' %}
+    LEFT JOIN UNNEST({{ collection.root }}.{{ collection.path }}){{ with_ordinality }}
+        AS t_{{ collection.alias }} ({{ row_columns }}) ON TRUE
+    {%- else %}
+    CROSS JOIN UNNEST({{ collection.root }}.{{ collection.path }}){{ with_ordinality }}
+        AS t_{{ collection.alias }} ({{ row_columns }})
     {%- endif %}
 {%- endfor %}
 {%- if task_versions %}

@@ -27,6 +27,7 @@ def test_unnest_defaults():
         "alias": "mentions",
         "root": "nlp.result",
         "join": "cross",
+        "ordinality": None,
     }
 
 
@@ -39,7 +40,13 @@ def test_unnests_chain_off_the_previous_alias():
         owner="t",
     )
     assert first["root"] == "nlp.result"
-    assert second == {"path": "events", "alias": "events", "root": "med", "join": "left"}
+    assert second == {
+        "path": "events",
+        "alias": "events",
+        "root": "med",
+        "join": "left",
+        "ordinality": None,
+    }
 
 
 def test_unnest_result_shorthand():
@@ -58,6 +65,45 @@ def test_unnest_auto_alias_numbers_entries():
 def test_bad_join_kind_is_rejected_when_decoded():
     with pytest.raises(msgspec.ValidationError, match=r"Invalid enum value 'inner'"):
         msgspec.convert({"path": "m", "join": "inner"}, base_flatten_utils.UnnestSpec)
+
+
+def unnest_specs(*entries):
+    specs = [msgspec.convert(e, base_flatten_utils.UnnestSpec) for e in entries]
+    return base_flatten_utils.normalize_unnests(specs, owner="t")
+
+
+def test_unnest_ordinality_is_kept():
+    first, second = unnest_specs(
+        {"path": "meds", "alias": "med", "ordinality": "med_ordinal"},
+        {"path": "events", "join": "left", "ordinality": "event_ordinal"},
+    )
+    assert first["ordinality"] == "med_ordinal"
+    assert second["ordinality"] == "event_ordinal"
+
+
+@pytest.mark.parametrize(
+    ("entries", "message"),
+    [
+        # An ordinality can't reuse its own alias, another unnest's alias, or another ordinality
+        ([{"path": "meds", "ordinality": "meds"}], r"must be distinct: \['meds'\]"),
+        (
+            [{"path": "meds", "ordinality": "events"}, {"path": "events"}],
+            r"must be distinct: \['events'\]",
+        ),
+        (
+            [{"path": "meds", "ordinality": "n"}, {"path": "events", "ordinality": "n"}],
+            r"must be distinct: \['n'\]",
+        ),
+        # Two unnests can't share an alias either, ordinality or not
+        ([{"path": "a.x"}, {"path": "b.x"}], r"must be distinct: \['x'\]"),
+        # A bare reference to these would be ambiguous with the source table and its column
+        ([{"path": "meds", "ordinality": "nlp"}], "already uses"),
+        ([{"path": "meds", "ordinality": "result"}], "already uses"),
+    ],
+)
+def test_clashing_unnest_names_are_rejected(entries, message):
+    with pytest.raises(errors.NlpTableConfigError, match=message):
+        unnest_specs(*entries)
 
 
 ###############################################################################
