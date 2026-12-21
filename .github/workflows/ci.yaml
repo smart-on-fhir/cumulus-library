@@ -23,6 +23,7 @@ jobs:
     with:
       PYTHON_VERSIONS: '["3.11","3.12","3.13", "3.14"]'
       PROJECT_NAME: cumulus_library
+      USE_XDIST: true
 
   lint:
     uses: smart-on-fhir/smart-actions/.github/workflows/linting-template.yaml@main
