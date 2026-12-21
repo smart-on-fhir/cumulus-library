@@ -21,7 +21,7 @@ jobs:
       contents: read
       pull-requests: write
     with:
-      PYTHON_VERSIONS: '["3.11","3.12","3.13", "3.14"]''
+      PYTHON_VERSIONS: '["3.11","3.12","3.13", "3.14"]'
       PROJECT_NAME: cumulus_library
 
   lint:
