@@ -40,7 +40,7 @@ def athena_config(mock_db_config, monkeypatch):
     mock_db_config.db.cursor().execute(
         f"CREATE TABLE {SOURCE_TABLE} AS SELECT "
         "'DocumentReference/1' AS note_ref, 'Encounter/1' AS encounter_ref, "
-        "'Patient/1' AS subject_ref, '2026-01-01' AS generated_on, 7 AS task_version, "
+        "'Patient/1' AS subject_ref, '2026-01-01' AS generated_on, 8 AS task_version, "
         "'fp' AS system_fingerprint, {'rx_annotations': []} AS result"
     )
     monkeypatch.setattr(db_config, "db_type", "athena")
@@ -89,8 +89,13 @@ def test_toml_renders_the_sql_ibd_generated(athena_config, kind):
         ("wide", 'join = "left"', 'join = "cross"'),
         # A changed output column
         ("wide", '{ path = "ade", root = "ade" }', '{ path = "ade", root = "ade", alias = "x" }'),
+        # A dropped ordinality (the expr column is left pointing at nothing, but this is
+        # only rendered, never run)
+        ("wide", ', ordinality = "rx_annotation_ordinal"', ""),
+        # A dropped CAST
+        ("wide", 'sql_type = "boolean"', 'sql_type = "varchar"'),
         # A changed task version filter
-        ("highlights", "task_versions = [7]", "task_versions = [8]"),
+        ("highlights", "task_versions = [8]", "task_versions = [9]"),
     ],
 )
 def test_comparison_detects_a_changed_config(athena_config, tmp_path, kind, old, new):
