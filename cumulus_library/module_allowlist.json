@@ -4,8 +4,10 @@
     "allowlist": {
         "pcx": "cumulus_library_pcx",
         "catalog": "cumulus_library_catalog",
+        "core": null,
         "covid_symptom": "cumulus_library_covid",
         "data_metrics": "cumulus_library_data_metrics",
+        "discovery": null,
         "example_nlp": null,
         "glioma": "cumulus_library_glioma",
         "htn": "cumulus_library_hypertension",
