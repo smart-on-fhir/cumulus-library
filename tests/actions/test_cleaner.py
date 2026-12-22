@@ -14,54 +14,29 @@ from cumulus_library.template_sql import base_templates
 
 
 @pytest.mark.parametrize(
-    "build_type,verbose,prefix,confirm,stats,target,raises",
+    "build_type,verbose,prefix,confirm,target,raises",
     [
-        ("default", True, None, None, False, "study_valid__table", does_not_raise()),
-        ("default", True, "study_valid", "y", False, "study_valid__table", does_not_raise()),
-        ("default", False, None, None, False, "study_valid__table", does_not_raise()),
-        ("default", None, None, None, False, "study_valid__table", does_not_raise()),
-        ("default", None, None, None, False, "study_valid__etl_table", does_not_raise()),
-        ("default", None, None, None, False, "study_valid__lib_table", does_not_raise()),
-        ("default", None, None, None, False, "study_valid__lib", does_not_raise()),
-        ("default", None, "foo", "y", False, "foo_table", does_not_raise()),
-        ("default", None, "foo", "n", False, "foo_table", pytest.raises(SystemExit)),
-        ("default", True, None, "y", True, "study_valid__table", does_not_raise()),
-        (
-            "default",
-            True,
-            None,
-            "n",
-            True,
-            "study_valid__table",
-            pytest.raises(SystemExit),
-        ),
+        ("default", True, None, None, "study_valid__table", does_not_raise()),
+        ("default", True, "study_valid", "y", "study_valid__table", does_not_raise()),
+        ("default", False, None, None, "study_valid__table", does_not_raise()),
+        ("default", None, None, None, "study_valid__table", does_not_raise()),
+        ("default", None, None, None, "study_valid__etl_table", does_not_raise()),
+        ("default", None, None, None, "study_valid__lib_table", does_not_raise()),
+        ("default", None, None, None, "study_valid__lib", does_not_raise()),
+        ("default", None, "foo", "y", "foo_table", does_not_raise()),
+        ("default", None, "foo", "n", "foo_table", pytest.raises(SystemExit)),
     ],
 )
 def test_clean_study(
-    tmp_path, mock_db_config, build_type, verbose, prefix, confirm, stats, target, raises
+    tmp_path, mock_db_config, build_type, verbose, prefix, confirm, target, raises
 ):
     with raises:
-        mock_db_config.stats_clean = stats
         protected_strs = [x.value for x in enums.ProtectedTableKeywords]
         with mock.patch.object(builtins, "input", lambda _: confirm):
             manifest = study_manifest.StudyManifest("./tests/test_data/study_valid/")
-            manifest._has_stats = True
             builder.run_protected_table_builder(
                 config=mock_db_config,
                 manifest=manifest,
-            )
-
-            # We're mocking stats tables since creating them programmatically
-            # is very slow and we're trying a lot of conditions
-            mock_db_config.db.cursor().execute(
-                f"CREATE TABLE {manifest.get_study_prefix()}__"
-                f"{enums.ProtectedTables.STATISTICS.value} "
-                "AS SELECT 'study_valid' as study_name, "
-                "'study_valid__123' AS table_name"
-            )
-            mock_db_config.db.cursor().execute("CREATE TABLE study_valid__123 (test int)")
-            mock_db_config.db.cursor().execute(
-                "CREATE VIEW study_valid__456 AS SELECT * FROM study_valid__123"
             )
 
             insert_query = base_templates.get_insert_into_query(
@@ -91,16 +66,6 @@ def test_clean_study(
             assert (
                 f"{manifest.get_study_prefix()}__{enums.ProtectedTables.TRANSACTIONS.value}",
             ) in remaining_tables
-            if stats:
-                assert (
-                    f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-                ) not in remaining_tables
-                assert ("study_valid__123",) not in remaining_tables
-            elif prefix != "study_valid":
-                assert (
-                    f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-                ) in remaining_tables
-                assert ("study_valid__123",) in remaining_tables
             if not prefix:
                 assert ("study_valid__456",) not in remaining_tables
             if prefix != "study_valid":

@@ -41,31 +41,6 @@ def log_transaction(
     )
 
 
-def log_statistics(
-    *,
-    config: base_utils.StudyConfig,
-    manifest: study_manifest.StudyManifest,
-    table_type: str,
-    table_name: str,
-    view_name: str,
-):
-    _log_table(
-        table=sql_utils.StatisticsTable(),
-        config=config,
-        manifest=manifest,
-        dataset=[
-            [
-                manifest.get_study_prefix(),
-                __version__,
-                table_type,
-                table_name,
-                view_name,
-                base_utils.get_utc_datetime(),
-            ]
-        ],
-    )
-
-
 def _log_table(
     *,
     table: sql_utils.BaseTable,

@@ -101,17 +101,6 @@ Flatten the nested `result` column that an `nlp` workflow leaves behind.
 pick, and `nlp_highlight` produces one row per supporting text span, for
 Label Studio. Both are configured entirely in TOML.
 
-### Propensity score matching (`psm`) workflow, **deprecated**
-
-Builds a matched cohort around a variable of interest. The matching itself uses
-`psmpy_lite.py`, an adapted copy of [psmpy](https://github.com/adriennekline/psmpy)
-without its graphing code.
-
-This is a **statistics workflow**. Because matching samples at random, its
-output is persisted in timestamped tables that survive `build` and `clean`.
-It is rerun only when you pass `--statistics`. See the
-[workflows overview](../../docs/workflows.md) for details.
-
 ### Valueset (`valueset`) workflow
 
 Builds a compound clinical valueset (by default, drugs containing a given set of

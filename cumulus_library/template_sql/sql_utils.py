@@ -67,32 +67,6 @@ class TransactionsTable(BaseTable):
 
 
 @dataclass(kw_only=True)
-class StatisticsTable(BaseTable):
-    name: str = enums.ProtectedTables.STATISTICS.value
-    columns: list = field(
-        default_factory=lambda: [
-            "study_name",
-            "library_version",
-            "table_type",
-            "table_name",
-            "view_name",
-            "created_on",
-        ]
-    )
-    column_types: list = field(
-        default_factory=lambda: [
-            "varchar",
-            "varchar",
-            "varchar",
-            "varchar",
-            "varchar",
-            "timestamp",
-        ]
-    )
-    type_casts: dict = field(default_factory=lambda: {"created_on": "timestamp"})
-
-
-@dataclass(kw_only=True)
 class BaseFHIRResourceConfig:
     """Base class for handling table detection/denormalization"""
 

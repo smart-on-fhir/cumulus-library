@@ -643,7 +643,6 @@ def _run_workflow(
     with open(toml_path, "rb") as file:
         workflow_config = tomllib.load(file)
         config_type = workflow_config["config_type"]
-        target_table = workflow_config.get("target_table", workflow_config.get("table_prefix", ""))
 
     match config_type:
         case "counts":
@@ -694,14 +693,6 @@ def _run_workflow(
             manifest=manifest,
             table_suffix=safe_timestamp,
         )
-        if config_type in set(item.value for item in enums.StatisticsTypes):
-            log_utils.log_statistics(
-                config=config,
-                manifest=manifest,
-                table_type=config_type,
-                table_name=f"{target_table}_{safe_timestamp}",
-                view_name=target_table,
-            )
     return builder.queries, bool(builder and builder.parallel_allowed)
 
 

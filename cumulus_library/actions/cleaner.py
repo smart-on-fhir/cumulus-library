@@ -60,20 +60,6 @@ def _get_unprotected_stats_view_table(
         db_contents = cursor.execute(query).fetchall()
     elif artifact_list:
         db_contents = artifact_list
-    else:  # pragma: no cover
-        raise errors.CumulusLibraryError(
-            "cleaner._get_unprotected_stats_view_table() requires one of the following is true:\n"
-            "  - 'query' and 'artifact_type' are provided\n"
-            "  - 'artifact_list' is provided"
-        )
-    if manifest.has_stats() and not config.stats_clean and not clean_by_cli_prefix:
-        protected_list = cursor.execute(
-            f"""SELECT table_name
-            FROM {drop_prefix}{enums.ProtectedTables.STATISTICS.value}
-            WHERE study_name = '{study_prefix}'"""  # noqa: S608
-        ).fetchall()
-        for protected_tuple in protected_list:
-            db_contents = list(filter(lambda x: x[0] != protected_tuple[0], db_contents))
     for db_row_tuple in db_contents:
         # this check handles athena reporting views as also being tables,
         # so we don't waste time dropping things that don't exist
@@ -83,7 +69,7 @@ def _get_unprotected_stats_view_table(
         elif artifact_type == "TABLE":
             if not any(db_row_tuple[0] in iter_q_and_t for iter_q_and_t in unprotected_list):
                 unprotected_list.append([db_row_tuple[0], artifact_type])
-        else:
+        else:  # pragma: no cover
             unprotected_list.append([db_row_tuple[0], artifact_type])
     return unprotected_list
 
@@ -129,17 +115,6 @@ def clean_study(
     else:
         drop_prefix = manifest.get_schema_aware_prefix_with_seperator()
         study_prefix = manifest.get_schema_aware_prefix()
-
-    if config.stats_clean:
-        # Note: we don't expect dedicated schema studies to have stats,
-        # so this prompt does not need to handle the case where the study
-        # prefix is an empty string
-        confirm = input(
-            "This will remove all historical stats tables in the "
-            f"{study_prefix} study - are you sure? (y/N)"
-        )
-        if confirm is None or confirm.lower() not in ("y", "yes"):
-            sys.exit("Table cleaning aborted")
 
     cursor = config.db.cursor()
 
@@ -232,13 +207,6 @@ def clean_study(
             progress,
             task,
         )
-    # if we're doing a stats clean, we'll also remove the table containing the
-    # list of protected tables
-    if config.stats_clean:
-        drop_query = base_templates.get_drop_view_table(
-            f"{drop_prefix}{enums.ProtectedTables.STATISTICS.value}", "TABLE"
-        )
-        cursor.execute(drop_query)
 
     if prefix is None:
         cleanup_query = base_templates.get_delete_from_table_query(
