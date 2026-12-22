@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 
 import msgspec
 
@@ -123,7 +122,6 @@ class StudyManifest:
         self._study_path = None
         self.data_path = None
         self._study_config = {}
-        self._has_stats = False
         self.subject_grain_ref = None
         self.subject_grain_tables = []
         if study_path is not None:
@@ -177,19 +175,6 @@ class StudyManifest:
                 f"{action['label']}\n"
                 "Please update the label to remove these brackets."
             )
-
-    def _has_stats_workflows(self) -> bool:
-        for stage in self._study_config.get("stages", {}).values():
-            for action in stage:
-                for file in action.get("files", []):
-                    if file.endswith(".toml") or file.endswith(".workflow"):
-                        with open(self._study_path / file, "rb") as f:
-                            workflow_conf = tomllib.load(f)
-                            if workflow_conf["config_type"] in [
-                                x.value for x in enums.StatisticsTypes
-                            ]:
-                                return True
-        return False
 
     def _format_action(self, action):
         """Handles optional param coercion for actions"""
@@ -380,7 +365,6 @@ class StudyManifest:
 
         # Finally, let's see if we're using a sampling workflow or have a data dictionary
 
-        self._has_stats = self._has_stats_workflows()
         self._load_data_dictionary()
 
     def get_study_prefix(self) -> str | None:
@@ -557,9 +541,6 @@ class StudyManifest:
             else:
                 found_name.add(export.name)
         return export_table_list
-
-    def has_stats(self):
-        return self._has_stats
 
     def get_all_files(self, file_type: str, stage_name: str = "default"):
         """Convenience method for getting files of a type from a manifest"""

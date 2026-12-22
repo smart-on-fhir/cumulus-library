@@ -36,8 +36,6 @@ class StudyConfig:
     :keyword force_upload: If the study downloads data from an external resource,
         force it to skip any cached data when running
     :keyword verbose: if True, print raw queries to the cli instead of progress bars
-    :keyword stats_build: If the study runs a stats builder, force regeneration of
-        any sampling or other stochastic techniques
     :keyword umls_key: An API for the UMLS service, used for downloading vocabularies
     :keyword umls: A UMLS API key
     :keyword options: a dictionary for any study-specific CLI arguments
@@ -49,8 +47,6 @@ class StudyConfig:
     drop_table: bool = False
     force_upload: bool = False
     verbose: bool = False
-    stats_build: bool = False
-    stats_clean: bool = False
     umls_key: str | None = None
     loinc_user: str | None = None
     loinc_password: str | None = None
@@ -189,10 +185,6 @@ def unzip_file(file_path: pathlib.Path, write_path: pathlib.Path):
 
 def get_user_cache_dir() -> pathlib.Path:
     return pathlib.Path(platformdirs.user_cache_dir("cumulus-library", "smart-on-fhir"))
-
-
-def get_user_documents_dir() -> pathlib.Path:
-    return pathlib.Path(platformdirs.user_documents_dir())
 
 
 def get_viewtable_names_from_create_queries(

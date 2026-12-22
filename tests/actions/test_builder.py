@@ -2,26 +2,27 @@ import contextlib
 import datetime
 import io
 import pathlib
+import shutil
+import zipfile
 from contextlib import nullcontext as does_not_raise
 from unittest import mock
 
 import pytest
 import time_machine
 
-from cumulus_library import base_utils, enums, errors, log_utils, study_manifest
+from cumulus_library import base_utils, enums, errors, study_manifest
 from cumulus_library.actions import builder, cleaner
 from cumulus_library.template_sql import base_templates, sql_utils
 from tests import testbed_utils
 
 
 @pytest.mark.parametrize(
-    "study_path,stats",
+    "study_path",
     [
-        ("./tests/test_data/study_valid/", False),
-        ("./tests/test_data/psm/", True),
+        ("./tests/test_data/study_valid/"),
     ],
 )
-def test_run_protected_table_builder(mock_db_config, study_path, stats):
+def test_run_protected_table_builder(mock_db_config, study_path):
     manifest = study_manifest.StudyManifest(study_path)
     builder.run_protected_table_builder(config=mock_db_config, manifest=manifest)
     tables = (
@@ -32,46 +33,34 @@ def test_run_protected_table_builder(mock_db_config, study_path, stats):
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.TRANSACTIONS.value}",) in tables
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.BUILD_SOURCE.value}",) in tables
     assert (f"{manifest.get_study_prefix()}__{enums.ProtectedTables.TRANSACTIONS.value}",) in tables
-    if stats:
-        assert (
-            f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-        ) in tables
-    else:
-        assert (
-            f"{manifest.get_study_prefix()}__{enums.ProtectedTables.STATISTICS.value}",
-        ) not in tables
 
 
 @pytest.mark.parametrize(
-    "study_path,verbose,expects,raises",
+    "study_path,expects,raises",
     [
         (
             "./tests/test_data/study_python_valid/",
-            True,
             ("study_python_valid__table",),
             does_not_raise(),
         ),
         (
             "./tests/test_data/study_python_valid_parallel/",
-            False,
             ("study_python_valid_parallel__table",),
             does_not_raise(),
         ),
         (
             "./tests/test_data/study_python_no_subclass/",
-            True,
             (),
             pytest.raises(errors.StudyManifestParsingError),
         ),
         (
             "./tests/test_data/study_python_local_template/",
-            False,
             ("study_python_local_template__table_duckdb_foo",),
             does_not_raise(),
         ),
     ],
 )
-def test_table_builder(mock_db_config, study_path, verbose, expects, raises):
+def test_table_builder(mock_db_config, study_path, expects, raises):
     with raises:
         manifest = study_manifest.StudyManifest(pathlib.Path(study_path))
         builder.run_protected_table_builder(mock_db_config, manifest)
@@ -85,53 +74,46 @@ def test_table_builder(mock_db_config, study_path, verbose, expects, raises):
 
 
 @pytest.mark.parametrize(
-    "study_path,verbose,expects,raises",
+    "study_path,expects,raises",
     [
         (
             "./tests/test_data/study_valid/",
-            True,
             ("study_valid__table",),
             does_not_raise(),
         ),
         (
             "./tests/test_data/study_valid_parallel/",
-            False,
             ("study_valid_parallel__table",),
             does_not_raise(),
         ),
         (
             "./tests/test_data/study_invalid_bad_query/",
-            None,
             ("study_valid__table",),
             pytest.raises(SystemExit),
         ),
         (
             "./tests/test_data/study_wrong_prefix/",
-            None,
             [],
             pytest.raises(SystemExit),
         ),
         (
             "./tests/test_data/study_invalid_no_dunder/",
-            True,
             (),
             pytest.raises(SystemExit),
         ),
         (
             "./tests/test_data/study_invalid_two_dunder/",
-            True,
             (),
             pytest.raises(SystemExit),
         ),
         (
             "./tests/test_data/study_invalid_reserved_word/",
-            True,
             (),
             pytest.raises(SystemExit),
         ),
     ],
 )
-def test_build_study(mock_db_config, study_path, verbose, expects, raises):
+def test_build_study(mock_db_config, study_path, expects, raises):
     with raises:
         manifest = study_manifest.StudyManifest(study_path)
         table = sql_utils.TransactionsTable()
@@ -152,65 +134,6 @@ def test_build_study(mock_db_config, study_path, verbose, expects, raises):
         assert expects in tables
 
 
-@time_machine.travel("2024-01-01T00:00:00Z")
-@pytest.mark.parametrize(
-    "study_path,stats,previous,expects,raises",
-    [
-        (
-            "./tests/test_data/psm/",
-            False,
-            False,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-        (
-            "./tests/test_data/psm/",
-            False,
-            True,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-        (
-            "./tests/test_data/psm/",
-            True,
-            False,
-            ("psm_test__psm_encounter_covariate_2024_01_01T00_00_00_00_00",),
-            does_not_raise(),
-        ),
-    ],
-)
-def test_run_psm_statistics_builders(
-    tmp_path, mock_db_stats_config, study_path, stats, previous, expects, raises
-):
-    with raises:
-        manifest = study_manifest.StudyManifest(pathlib.Path(study_path), data_path=tmp_path)
-        mock_db_stats_config.stats_build = stats
-        builder.run_protected_table_builder(
-            config=mock_db_stats_config,
-            manifest=manifest,
-        )
-        if previous:
-            log_utils.log_statistics(
-                config=mock_db_stats_config,
-                manifest=manifest,
-                table_type="psm",
-                table_name="psm_test__psm_encounter_2023_06_15",
-                view_name="psm_test__psm_encounter_covariate",
-            )
-        builder.build_study(
-            config=mock_db_stats_config, manifest=manifest, prepare=False, data_path=None
-        )
-        tables = (
-            mock_db_stats_config.db.cursor()
-            .execute("SELECT distinct(table_name) FROM information_schema.tables")
-            .fetchall()
-        )
-        if previous:
-            assert expects not in tables
-        else:
-            assert expects in tables
-
-
 @mock.patch("cumulus_library.builders.valueset_builder.ValuesetBuilder")
 def test_invoke_valueset_builder(mock_builder, mock_db_config, tmp_path):
     manifest = study_manifest.StudyManifest(
@@ -220,9 +143,7 @@ def test_invoke_valueset_builder(mock_builder, mock_db_config, tmp_path):
         config=mock_db_config,
         manifest=manifest,
     )
-    config = base_utils.StudyConfig(
-        db=mock_db_config.db, schema=mock_db_config.schema, stats_build=True
-    )
+    config = base_utils.StudyConfig(db=mock_db_config.db, schema=mock_db_config.schema)
     builder.build_study(config=config, manifest=manifest, prepare=False, data_path=None)
     assert mock_builder.execute_queries.is_called()
 
@@ -327,3 +248,50 @@ def test_ref_summary(tmp_path):
     )
     assert len(res) == 4
     assert res[0] == ("core__patient", "subject_ref", 7, 0.0, datetime.datetime(2024, 1, 4, 0, 0))
+
+
+@pytest.mark.parametrize(
+    "study_name,expects,raises",
+    [
+        (
+            "study_valid",
+            [
+                "default.test.00.study_valid__table.sql",
+                "default.test2.00.study_valid__table2.sql",
+            ],
+            does_not_raise(),
+        ),
+        (
+            "study_python_valid",
+            [
+                "default.module1.00.study_python_valid__table.sql",
+                "default.module2.00.study_python_valid__count_table.sql",
+            ],
+            does_not_raise(),
+        ),
+        (
+            "file_upload",
+            ["default.workflow.00.config.toml"],
+            does_not_raise(),
+        ),
+    ],
+)
+def test_prepare_output(tmp_path, mock_db_config, study_name, expects, raises):
+    with raises:
+        shutil.copytree(f"./tests/test_data/{study_name}", tmp_path / study_name)
+        manifest = study_manifest.StudyManifest(tmp_path / study_name)
+        builder.run_protected_table_builder(mock_db_config, manifest)
+        builder.build_study(
+            config=mock_db_config,
+            manifest=manifest,
+            data_path=pathlib.Path(tmp_path / study_name),
+            prepare=True,
+        )
+        tables = (
+            mock_db_config.db.cursor()
+            .execute("SELECT distinct(table_name) FROM information_schema.tables ")
+            .fetchall()
+        )
+        assert all(manifest.get_study_prefix() not in x for x in tables)
+        with zipfile.ZipFile(tmp_path / study_name / f"{study_name}.zip") as archive:
+            assert sorted([x for x in archive.namelist()]) == expects

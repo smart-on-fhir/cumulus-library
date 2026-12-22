@@ -16,7 +16,6 @@ class LogStatuses(enum.Enum):
 class ProtectedTables(enum.Enum):
     """Tables created by cumulus for persistence outside of study rebuilds"""
 
-    STATISTICS = "lib_statistics"
     TRANSACTIONS = "lib_transactions"
     BUILD_SOURCE = "lib_build_source"
     REF_SUMMARY = "lib_ref_summary"
@@ -39,12 +38,6 @@ class ResourceTypes(enum.StrEnum):
     MEDICATIONREFERENCE = "medicationreference"
     OBSERVATION = "observation"
     PATIENT = "patient"
-
-
-class StatisticsTypes(enum.Enum):
-    """A subset of workflows that create statistics sampling artifacts"""
-
-    PSM = "psm"
 
 
 class ManifestActions(enum.StrEnum):

@@ -481,13 +481,6 @@ AWS Athena, the following order of preference is used to select credentials:
         help=argparse.SUPPRESS,
     )
 
-    clean.add_argument(
-        "--statistics",
-        action="store_true",
-        help="Remove artifacts of previous statistics runs",
-        dest="stats_clean",
-    )
-
     add_config_file_argument(clean)
 
     # Database building
@@ -524,15 +517,6 @@ AWS Athena, the following order of preference is used to select credentials:
         "--prepare",
         action="store_true",
         help=argparse.SUPPRESS,
-    )
-    build.add_argument(
-        "--statistics",
-        action="store_true",
-        help=(
-            "Force regenerating statistics data from latest dataset. "
-            "Stats are created by default when study is initially run"
-        ),
-        dest="stats_build",
     )
     build.add_argument(
         "--umls-key",

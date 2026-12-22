@@ -74,11 +74,6 @@ cumulus-library = "cumulus_library.cli:main_cli"
 requires = ["flit_core >=3.4,<4"]
 build-backend = "flit_core.buildapi"
 
-[tool.coverage.run]
-omit = [
-    "cumulus_library/builders/psmpy_lite.py",
-    "cumulus_library/builders/psm_builder.py",
-]
 
 [tool.flit.sdist]
 include = [".sqlfluff"]

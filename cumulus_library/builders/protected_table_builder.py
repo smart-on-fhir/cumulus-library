@@ -1,8 +1,5 @@
 """Builder for creating tables for tracking state/logging changes"""
 
-import pathlib
-import tomllib
-
 from cumulus_library import (
     BaseTableBuilder,
     base_utils,
@@ -34,7 +31,6 @@ class ProtectedTableBuilder(BaseTableBuilder):
             db_schema = config.schema
         prefix = manifest.get_schema_aware_prefix_with_seperator()
         transactions = f"{prefix}{enums.ProtectedTables.TRANSACTIONS.value}"
-        statistics = f"{prefix}{enums.ProtectedTables.STATISTICS.value}"
         build_source = f"{prefix}{enums.ProtectedTables.BUILD_SOURCE.value}"
         ref_summary = f"{prefix}{enums.ProtectedTables.REF_SUMMARY.value}"
 
@@ -68,22 +64,3 @@ class ProtectedTableBuilder(BaseTableBuilder):
         files = manifest.get_all_workflows(config.stage)
         if len(files) == 0:
             return
-        stats_types = set(item.value for item in enums.StatisticsTypes)
-        # In this loop, we are just checking to see if :any: workflow is a stats
-        # type workflow - if so, we'll create a table to hold data of stats runs
-        # (if it doesn't already exist) outside of the study lifecycle for
-        # persistence reasons
-        for file in files:
-            toml_path = pathlib.Path(f"{manifest._study_path}/{file}")
-            with open(toml_path, "rb") as file:
-                workflow_config = tomllib.load(file)
-                if workflow_config["config_type"] in stats_types:
-                    self.queries.append(
-                        base_templates.get_ctas_empty_query(
-                            db_schema,
-                            statistics,
-                            const.STATISTICS_COLS,
-                            const.STATISTICS_COLS_TYPES,
-                        )
-                    )
-                    return

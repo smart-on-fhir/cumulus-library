@@ -1,8 +1,6 @@
 from contextlib import nullcontext as does_not_raise
 from datetime import datetime
-from unittest import mock
 
-import duckdb
 import pytest
 import time_machine
 
@@ -85,87 +83,6 @@ def test_transactions(mock_db, schema, study, status, message, expects, raises):
             manifest=manifest,
             status=status,
             message=message,
-        )
-        log = cursor.execute(f"select * from {schema}.{table_name}").fetchone()
-        assert log == expects
-
-
-def test_statistics_failure_gets_raised(mock_db_config):
-    mock_db_config.db.cursor = mock.MagicMock()
-    mock_db_config.db.cursor.return_value.execute.side_effect = duckdb.OperationalError
-    with pytest.raises(duckdb.OperationalError):
-        log_utils.log_statistics(
-            config=mock_db_config,
-            manifest=study_manifest.StudyManifest(),
-            table_type="test1",
-            table_name="test2",
-            view_name="test3",
-        )
-
-
-@time_machine.travel("2024-01-01T00:00:00Z")
-@pytest.mark.parametrize(
-    "schema,study,table_type,table_name,view_type,expects,raises",
-    [
-        (
-            "main",
-            "study_valid",
-            "psm",
-            "psm123",
-            "psmview",
-            (
-                "study_valid",
-                __version__,
-                "psm",
-                "study_valid__lib_statistics",
-                "psmview",
-                datetime(2024, 1, 1, 0, 0),
-            ),
-            does_not_raise(),
-        ),
-        (
-            "main",
-            "study_dedicated_schema",
-            "psm",
-            "psm123",
-            "psmview",
-            (
-                "study_dedicated_schema",
-                __version__,
-                "psm",
-                "lib_statistics",
-                "psmview",
-                datetime(2024, 1, 1, 0, 0),
-            ),
-            does_not_raise(),
-        ),
-    ],
-)
-def test_statistics(mock_db, schema, study, table_type, table_name, view_type, raises, expects):
-    with raises:
-        cursor = mock_db.cursor()
-        table = sql_utils.StatisticsTable()
-        manifest = study_manifest.StudyManifest(f"./tests/test_data/{study}/")
-        config = base_utils.StudyConfig(db=mock_db, schema="main")
-        if manifest.get_dedicated_schema():
-            schema = manifest.get_dedicated_schema()
-            table_name = table.name
-            cursor.execute(f"create schema {schema}")
-        else:
-            table_name = f"{manifest.get_study_prefix()}__{table.name}"
-        query = base_templates.get_ctas_empty_query(
-            schema_name=schema,
-            table_name=table_name,
-            table_cols=table.columns,
-            table_cols_types=table.column_types,
-        )
-        cursor.execute(query)
-        log_utils.log_statistics(
-            config=config,
-            manifest=manifest,
-            table_type=table_type,
-            table_name=table_name,
-            view_name=view_type,
         )
         log = cursor.execute(f"select * from {schema}.{table_name}").fetchone()
         assert log == expects

@@ -331,16 +331,6 @@ def test_generate_md(tmp_path):
         (
             [
                 "clean",
-                "-t",
-                "core",
-                "--statistics",
-            ],
-            "core__",
-            does_not_raise(),
-        ),
-        (
-            [
-                "clean",
             ],
             "core__",
             pytest.raises(SystemExit),
@@ -416,15 +406,12 @@ def test_clean(tmp_path, args, expected, raises):
             ],
         ),
         (
-            # checking that a study is loaded from the directory of a user-defined
-            # path. we're also validating that the CLI accepts the statistics keyword
             [
                 "build",
                 "-t",
                 "study_valid",
                 "-s",
                 "tests/test_data/study_valid/",
-                "--statistics",
             ],
             ["export", "-t", "study_valid", "-s", "tests/test_data/study_valid/"],
             5,
@@ -441,7 +428,6 @@ def test_clean(tmp_path, args, expected, raises):
                 "study_valid",
                 "-s",
                 "tests/test_data/study_valid/",
-                "--statistics",
             ],
             ["export", "-t", "study_valid", "-s", "tests/test_data/study_valid/"],
             5,
@@ -770,48 +756,6 @@ def test_cli_transactions(tmp_path, study, finishes, raises):
         assert query[1][2] == "finished"
     else:
         assert query[1][2] == "error"
-
-
-@mock.patch.dict(
-    os.environ,
-    clear=True,
-)
-def test_cli_stats_rebuild(tmp_path):
-    """Validates statistics build behavior
-
-    Since this is a little obtuse - we are checking:
-    - that stats builds run at all
-    - that a results table is created on the first run
-    - that a results table is :not: created on the second run
-    - that a results table is created when we explicitly ask for one with a CLI flag
-    """
-    cli.main(cli_args=duckdb_args(["build", "-t", "core"], tmp_path, stats=True))
-
-    arg_list = [
-        "build",
-        "-s",
-        "./tests/test_data",
-        "-t",
-        "psm_test",
-        "--db-type",
-        "duckdb",
-        "--database",
-        f"{tmp_path}/duck.db",
-    ]
-    cli.main(cli_args=[*arg_list, f"{tmp_path}/export"])
-    cli.main(cli_args=[*arg_list, f"{tmp_path}/export"])
-    cli.main(cli_args=[*arg_list, f"{tmp_path}/export", "--statistics"])
-    db = databases.DuckDatabaseBackend(f"{tmp_path}/duck.db")
-    db.connect()
-    expected = (
-        db.cursor()
-        .execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_name LIKE 'psm_test__psm_encounter_covariate_%'"
-        )
-        .fetchall()
-    )
-    assert len(expected) == 2
 
 
 @mock.patch.dict(
@@ -1198,37 +1142,6 @@ def test_study_dir(tmp_path):
             ],
             "CREATE TABLE IF NOT EXISTS study_python_counts_valid__table1 (test int);",
             None,
-            does_not_raise(),
-        ),
-        (
-            "psm_test",
-            ["stage_1.psm_cohort.00.psm_test__psm_cohort.sql"],
-            """CREATE TABLE psm_test__psm_cohort AS (
-    SELECT * FROM core__condition --noqa: AM04
-    ORDER BY id DESC LIMIT 100
-)""",
-            [
-                "stage_1.psm_config.00.config.toml",
-                """config_type = "psm"
-classification_json = "classifications.json"
-pos_source_table = "psm_test__psm_cohort"
-neg_source_table = "core__condition"
-target_table = "psm_test__psm_encounter_covariate"
-primary_ref = 'encounter_ref'
-count_ref = 'subject_ref'
-count_table = 'core__condition'
-dependent_variable = "example_diagnosis"
-pos_sample_size = 20
-neg_sample_size = 100
-seed = 0
-[join_cols_by_table.core__encounter]
-join_id = "encounter_ref"
-included_cols = [
-    ["gender"], 
-    ["race_display", "race"]
-]
-""",
-            ],
             does_not_raise(),
         ),
         ("core", [], "", None, pytest.raises(SystemExit)),

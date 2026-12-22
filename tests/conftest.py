@@ -377,36 +377,6 @@ def mock_db_core_config(mock_db_core):
 
 
 @pytest.fixture
-def mock_db_stats(tmp_path):
-    """Provides a DuckDatabaseBackend with a larger dataset for sampling stats"""
-    ndjson_data_generator(pathlib.Path(MOCK_DATA_DIR), f"{tmp_path}/mock_data", 20)
-    db, _schema = databases.create_db_backend(
-        {
-            "db_type": "duckdb",
-            "database": f"{tmp_path}/stats.db",
-            "load_ndjson_dir": f"{tmp_path}/mock_data",
-        }
-    )
-    config = base_utils.StudyConfig(
-        db=db,
-        schema="main",
-    )
-    builder = cli.StudyRunner(config, data_path=f"{tmp_path}/data_path")
-    builder.clean_and_build_study(
-        pathlib.Path(__file__).parent.parent / "cumulus_library/studies/core",
-        options={},
-    )
-    yield db
-
-
-@pytest.fixture
-def mock_db_stats_config(mock_db_stats):
-    """Provides a DuckDatabaseBackend with core study inside a StudyConfig"""
-    config = base_utils.StudyConfig(db=mock_db_stats, schema="main")
-    yield config
-
-
-@pytest.fixture
 def mock_db_config_rxnorm(mock_db):
     config = base_utils.StudyConfig(db=mock_db, schema="main")
     config.options = {"steward": "acep"}

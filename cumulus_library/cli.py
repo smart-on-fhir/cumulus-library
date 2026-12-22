@@ -359,8 +359,6 @@ def run_cli(args: dict):
             drop_table=drop_table,
             force_upload=args.get("force_upload", False),
             verbose=args.get("verbose"),
-            stats_build=args.get("stats_build", False),
-            stats_clean=args.get("stats_clean", False),
             umls_key=args.get("umls_key"),
             loinc_user=args.get("loinc_user"),
             loinc_password=args.get("loinc_password"),
