@@ -25,8 +25,9 @@ never derive anything.
 from typing import Any, Literal, TypedDict, get_args
 
 import msgspec
+import sqlglot
 
-from cumulus_library import errors
+from cumulus_library import db_config, errors
 from cumulus_library.builders.nlp import pydantic_primitives
 
 # The alias of the source table inside both templates, and the struct every path is relative
@@ -34,31 +35,38 @@ from cumulus_library.builders.nlp import pydantic_primitives
 SOURCE_ALIAS = "nlp"
 RESULT_ROOT = f"{SOURCE_ALIAS}.result"
 
-# The leading columns of every wide table, in order. Fixed by the template and downstream of
-# the NLP driver's output schema, so that every wide table shares the same leading shape.
-METADATA_COLUMNS = [
-    "note_ref",
-    "encounter_ref",
-    "subject_ref",
-    "origin",
-    "generated_on",
-    "task_version",
-    "system_fingerprint",
-]
+# The types the NLP driver writes its metadata columns with (see driver.get_schema_for_task).
+# An empty flattened table declares the same ones, so that its schema matches a populated one.
+TASK_VERSION_TYPE = "integer"
 
-# The columns of every highlight table, in order. Fixed by the template.
-HIGHLIGHT_COLUMNS = [
-    "note_ref",
-    "subject_ref",
-    "generated_on",
-    "task_version",
-    "system_fingerprint",
-    "origin",
-    "label",
-    "span",
-    "sublabel_name",
-    "sublabel_value",
-]
+# The leading columns of every wide table, in order, with their types. Fixed by the template
+# and downstream of the NLP driver's output schema, so that every wide table shares the same
+# leading shape.
+METADATA_COLUMN_TYPES = {
+    "note_ref": "varchar",
+    "encounter_ref": "varchar",
+    "subject_ref": "varchar",
+    "origin": "varchar",
+    "generated_on": "varchar",
+    "task_version": TASK_VERSION_TYPE,
+    "system_fingerprint": "varchar",
+}
+METADATA_COLUMNS = list(METADATA_COLUMN_TYPES)
+
+# The columns of every highlight table, in order, with their types. Fixed by the template.
+HIGHLIGHT_COLUMN_TYPES = {
+    "note_ref": "varchar",
+    "subject_ref": "varchar",
+    "generated_on": "varchar",
+    "task_version": TASK_VERSION_TYPE,
+    "system_fingerprint": "varchar",
+    "origin": "varchar",
+    "label": "varchar",
+    "span": "varchar",
+    "sublabel_name": "varchar",
+    "sublabel_value": "varchar",
+}
+HIGHLIGHT_COLUMNS = list(HIGHLIGHT_COLUMN_TYPES)
 
 # How an UNNESTed collection joins to its root. 'cross' drops a mention whose list is empty;
 # 'left' keeps one row with NULLs, as for a medication's adverse events.
@@ -90,12 +98,18 @@ class UnnestSpec(msgspec.Struct, **_STRUCT_OPTIONS):
     Only ``path`` is required; a bare string in ``unnest_paths`` is shorthand for
     ``{path = s}``. The alias defaults to the last segment of the path, and the root to the
     previous unnest's alias (or RESULT_ROOT for the first).
+
+    ``ordinality`` names a column holding each element's 1-based position in its list
+    (UNNEST ... WITH ORDINALITY). It is not an output column by itself: select it with an
+    ``expr`` column. It keeps elements with identical values apart, which the template's
+    SELECT DISTINCT would otherwise merge into one row.
     """
 
     path: str
     alias: str | None = None
     root: str | None = None
     join: JoinKind = "cross"
+    ordinality: str | None = None
 
 
 class ColumnSpec(msgspec.Struct, **_STRUCT_OPTIONS):
@@ -110,8 +124,10 @@ class ColumnSpec(msgspec.Struct, **_STRUCT_OPTIONS):
     so it must be valid in every backend the study builds against (Athena and DuckDB). The
     source table is always aliased ``nlp``.
 
-    ``sql_type`` is the column type used when there are no source tables and an empty table has
-    to be created instead (default varchar).
+    ``sql_type`` is the column's type (default varchar). Any other type is CAST to on the
+    populated path and used as-is when there are no source tables and an empty table has to be
+    created instead, so both paths produce the same schema. Write it in Athena (Trino) syntax,
+    like ``array(integer)``. It is translated when building against DuckDB.
     """
 
     path: str | None = None
@@ -184,12 +200,16 @@ class HighlightWorkflow(msgspec.Struct, **_STRUCT_OPTIONS):
 # After normalization: what the templates receive
 ###############################################################################
 class NormalizedUnnest(TypedDict):
-    """An UnnestSpec after defaulting and validation: every key present, ready to render."""
+    """An UnnestSpec after defaulting and validation: every key present, ready to render.
+
+    ``ordinality`` is None when the collection has no position column.
+    """
 
     path: str
     alias: str
     root: str
     join: JoinKind
+    ordinality: str | None
 
 
 class NormalizedColumn(TypedDict, total=False):
@@ -259,6 +279,10 @@ def normalize_unnests(
     - ``auto_alias`` names each entry ``mention0``, ``mention1``, ... instead of deriving the
       alias from the path. Highlights number their aliases that way.
     - ``owner`` is the table name, used for error attribution.
+
+    Every alias and ordinality name lands in the same SQL scope, so they must all be distinct.
+    An ordinality name also can't be ``nlp`` (the source table's alias) or ``result`` (its
+    column), which a bare reference in an ``expr`` would be ambiguous with.
     """
     normalized: list[NormalizedUnnest] = []
     for entry in entries:
@@ -269,9 +293,23 @@ def normalize_unnests(
             entry.setdefault("alias", entry["path"].rsplit(".", 1)[-1])
         entry.setdefault("root", normalized[-1]["alias"] if normalized else RESULT_ROOT)
         entry.setdefault("join", "cross")
+        entry.setdefault("ordinality", None)
         if entry["root"] == "result":
             entry["root"] = RESULT_ROOT
+        if entry["ordinality"] in {SOURCE_ALIAS, "result"}:
+            raise errors.NlpTableConfigError(
+                f"{owner}: unnest {entry['alias']!r} can't name its ordinality"
+                f" {entry['ordinality']!r}, which the source table already uses"
+            )
         normalized.append(entry)
+
+    names = [u["alias"] for u in normalized] + [
+        u["ordinality"] for u in normalized if u["ordinality"]
+    ]
+    if duplicates := sorted({n for n in names if names.count(n) > 1}):
+        raise errors.NlpTableConfigError(
+            f"{owner}: unnest aliases and ordinality names must be distinct: {duplicates}"
+        )
     return normalized
 
 
@@ -322,12 +360,41 @@ def normalize_wide_table(
         else:
             raise errors.NlpTableConfigError(f"{owner}: a column needs a `path` or an `expr`")
         entry.setdefault("sql_type", "varchar")
+        # The template CASTs anything that isn't exactly 'varchar', so canonicalize its
+        # spelling. Other types are kept as written (a row type's field names are in there).
+        if entry["sql_type"].lower() == "varchar":
+            entry["sql_type"] = "varchar"
         normalized.append(entry)
 
     aliases = METADATA_COLUMNS + [c["alias"] for c in normalized]
     if duplicates := sorted({a for a in aliases if aliases.count(a) > 1}):
         raise errors.NlpTableConfigError(f"{owner}: duplicate output columns {duplicates}")
     return unnests, normalized
+
+
+def localize_sql_types(columns: list[NormalizedColumn], *, owner: str) -> list[NormalizedColumn]:
+    """Returns the columns with each ``sql_type`` spelled for the current database.
+
+    Configs use Athena (Trino) type syntax. DuckDB spells nested types differently, like
+    ``integer[]`` for ``array(integer)``, so translate them there. Athena gets them verbatim.
+    """
+    if db_config.db_type != "duckdb":
+        return columns
+
+    localized: list[NormalizedColumn] = []
+    for column in columns:
+        # The template looks for exactly 'varchar', and it's the same in both dialects
+        if column["sql_type"] != "varchar":
+            try:
+                parsed = sqlglot.exp.DataType.build(column["sql_type"], dialect="trino")
+            except sqlglot.errors.ParseError as exc:
+                raise errors.NlpTableConfigError(
+                    f"{owner}: column {column['alias']!r} has an invalid sql_type"
+                    f" {column['sql_type']!r}"
+                ) from exc
+            column = {**column, "sql_type": parsed.sql("duckdb")}
+        localized.append(column)
+    return localized
 
 
 def normalize_highlights(

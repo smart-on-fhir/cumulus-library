@@ -11,25 +11,22 @@
       "type": "string"
     },
     "RxAdverseDrugEvent": {
-      "description": "Adverse drug event category for IBD medications, scoped to events that\nplausibly drive a change in IBD therapy (discontinuation, switch, or\nescalation). Categories are intentionally broad and chart-review friendly.",
       "enum": [
         "INFECTION",
+        "INFUSION_OR_INJECTION_REACTION",
+        "MALIGNANCY",
+        "HEPATIC_OR_PANCREATIC",
+        "CYTOPENIA",
         "CORTICOSTEROID_TOXICITY",
-        "INFUSION_OR_HYPERSENSITIVITY_REACTION",
-        "BLOOD",
-        "LIVER",
-        "SKIN",
-        "PANCREAS",
-        "NEUROLOGIC",
-        "KIDNEY",
-        "CANCER",
+        "CARDIOVASCULAR_OR_THROMBOTIC",
+        "OTHER_TREATMENT_LIMITING",
         "NONE_OF_THE_ABOVE"
       ],
       "title": "RxAdverseDrugEvent",
       "type": "string"
     },
     "RxAdverseDrugEventMention": {
-      "description": "A mention of an adverse drug event (ADE) attributed to an IBD medication.\n\nUse only when the chart links the event to medication toxicity, intolerance,\nallergy, reaction, or complication. Do not classify ordinary IBD symptoms as\nADEs unless the note documents them as medication-related.",
+      "description": "A treatment-limiting event the note attributes to this drug. IBD symptoms\nare not ADEs unless the note calls them drug-related.",
       "properties": {
         "has_mention": {
           "description": "Indicates whether the concept was mentioned in the text.",
@@ -47,7 +44,7 @@
         "ade": {
           "$ref": "#/$defs/RxAdverseDrugEvent",
           "default": "NONE_OF_THE_ABOVE",
-          "description": "Treatment-limiting ADE category for this IBD medication, when the note attributes the ADE to the drug. Choose one: INFECTION: serious/opportunistic infection, TB, sepsis, abscess, pneumonia; BLOOD: low WBC, leukopenia, neutropenia, anemia, thrombocytopenia, pancytopenia, or bone marrow suppression; LIVER: elevated liver enzymes, hepatitis, hepatotoxicity, or liver injury; PANCREAS: pancreatitis or pancreatic enzyme elevation; NEUROLOGIC: demyelination, neuropathy, seizure, PML, or severe neurologic toxicity; KIDNEY: nephrotoxicity, nephritis, renal injury, AKI, or kidney dysfunction; CORTICOSTEROID_TOXICITY: steroid-attributed toxicity such as Cushingoid features, stunting/linear growth suppression, osteopenia/osteoporosis/low bone density, striae, steroid acne, sleep disturbance, metabolic, ocular, or mood/behavioral effects; INFUSION_OR_HYPERSENSITIVITY_REACTION: infusion reaction, injection-site reaction, anaphylaxis, serum sickness, or acute allergic reaction; CANCER: malignancy, lymphoma, or skin cancer; SKIN: non-cancer skin toxicity, such as rash, psoriasis, eczema, alopecia, severe skin reaction, or acneiform eruption; NONE_OF_THE_ABOVE: no drug-attributed ADE, event is not treatment-limiting, or the ADE does not fit any category above. Skin cancer is CANCER, not SKIN. Steroid acne and steroid-induced striae are CORTICOSTEROID_TOXICITY, not SKIN. Acute drug-administration reactions are INFUSION_OR_HYPERSENSITIVITY_REACTION, not SKIN."
+          "description": "INFECTION: serious or opportunistic infection, TB, zoster, sepsis, abscess, pneumonia, PML; INFUSION_OR_INJECTION_REACTION: infusion or injection-site reaction, hypersensitivity, anaphylaxis, serum sickness; MALIGNANCY: any cancer, including lymphoma, hepatosplenic T-cell lymphoma, skin cancer; HEPATIC_OR_PANCREATIC: elevated liver enzymes, hepatitis, liver injury, pancreatitis; CYTOPENIA: leukopenia, neutropenia, anemia, thrombocytopenia, marrow suppression; CORTICOSTEROID_TOXICITY: Cushingoid features, growth suppression, low bone density, striae, steroid acne, sleep, metabolic, ocular, or mood effects; CARDIOVASCULAR_OR_THROMBOTIC: MACE, VTE, DVT, PE, arterial thrombosis; OTHER_TREATMENT_LIMITING: any other drug-attributed event that led to a hold, stop, or switch, e.g. severe rash, paradoxical psoriasis, demyelination, neuropathy, seizure, renal injury; NONE_OF_THE_ABOVE: no drug-attributed event, or not treatment-limiting."
         }
       },
       "required": [
@@ -58,25 +55,31 @@
       "type": "object"
     },
     "RxAnnotation": {
-      "description": "Medication or medication-class treatment context.\n\nThe exact medication name, brand name, biosimilar, abbreviation, or class\nphrase should be captured in the supporting spans, especially in\nrx_class. All nested mentions should refer to the same medication\nor medication-class context when possible.",
       "properties": {
+        "rx_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Drug name for this course, as written in the note. Null when the note names only a drug class (anti-TNF, 5-ASA, steroids, etc).",
+          "title": "Rx Name"
+        },
         "rx_class": {
           "$ref": "#/$defs/RxClassMention"
-        },
-        "rx_status": {
-          "$ref": "#/$defs/RxStatusMention"
-        },
-        "rx_treatment_phase": {
-          "$ref": "#/$defs/RxTreatmentPhaseMention"
         },
         "rx_start_date": {
           "$ref": "#/$defs/RxStartDateMention"
         },
-        "rx_response": {
-          "$ref": "#/$defs/RxResponseMention"
+        "rx_course_event": {
+          "$ref": "#/$defs/RxCourseEventMention"
         },
         "rx_adverse_drug_events": {
-          "description": "ADE(s) attributed to this medication or medication class. Create one mention per ADE category. Leave empty if no ADE is documented for this medication context.",
+          "description": "One mention per ADE category; empty if none.",
           "items": {
             "$ref": "#/$defs/RxAdverseDrugEventMention"
           },
@@ -86,16 +89,13 @@
       },
       "required": [
         "rx_class",
-        "rx_status",
-        "rx_treatment_phase",
         "rx_start_date",
-        "rx_response"
+        "rx_course_event"
       ],
       "title": "RxAnnotation",
       "type": "object"
     },
     "RxClass": {
-      "description": "IBD Medication Class.",
       "enum": [
         "ANTI_TNF",
         "ANTI_INTERLEUKIN",
@@ -104,13 +104,15 @@
         "CORTICOSTEROID",
         "IMMUNOMODULATOR",
         "JAK_INHIBITOR",
+        "S1P_MODULATOR",
+        "EXCLUSIVE_ENTERAL_NUTRITION",
         "NONE_OF_THE_ABOVE"
       ],
       "title": "RxClass",
       "type": "string"
     },
     "RxClassMention": {
-      "description": "A mention of an IBD medication class in the clinical record.\n\nAssign by pharmacologic class only. The supporting span should include the\nexact medication name, brand name, biosimilar name, abbreviation, or class\nphrase when present.\n\nTreatment phase, treatment intent, active-vs-historical status, and\nmedication response are captured separately.",
+      "description": "Pharmacologic class. Spans include the drug, brand, biosimilar, or class\nphrase as written; for EEN, the phrase that shows exclusivity.",
       "properties": {
         "has_mention": {
           "description": "Indicates whether the concept was mentioned in the text.",
@@ -128,7 +130,7 @@
         "rx_class": {
           "$ref": "#/$defs/RxClass",
           "default": "NONE_OF_THE_ABOVE",
-          "description": "IBD medication class for this medication. Choose one: ANTI_TNF: for infliximab/Remicade and biosimilars, adalimumab/Humira and biosimilars, golimumab/Simponi, or certolizumab/Cimzia; ANTI_INTERLEUKIN: for ustekinumab/Stelara and biosimilars such as Starjemza, or risankizumab/Skyrizi; ANTI_INTEGRIN: for vedolizumab/Entyvio or natalizumab/Tysabri; AMINOSALICYLATE: for mesalamine/5-ASA names such as Pentasa, Lialda, Apriso, Asacol, Delzicol, Rowasa, Canasa, sulfasalazine, balsalazide, or olsalazine; CORTICOSTEROID: for prednisone, methylprednisolone/Solu-Medrol, hydrocortisone/Solu-Cortef, or budesonide when used as IBD therapy; IMMUNOMODULATOR: for azathioprine/Imuran, mercaptopurine/6-MP/Purinethol, methotrexate, tacrolimus, or cyclosporine; JAK_INHIBITOR: for tofacitinib/Xeljanz, upadacitinib/Rinvoq, or filgotinib/Jyseleca; NONE_OF_THE_ABOVE: if no IBD medication class can be inferred, the class is unclear, or the medication is outside these classes, such as antibiotics, antiemetics, iron, vaccines, fluids."
+          "description": "ANTI_TNF: infliximab/Remicade and biosimilars (Inflectra, Renflexis, Avsola), subcutaneous infliximab/Zymfentra, adalimumab/Humira and biosimilars (Hyrimoz, Hadlima, Cyltezo, Yusimry, Amjevita), golimumab/Simponi, certolizumab/Cimzia; ANTI_INTERLEUKIN: ustekinumab/Stelara and biosimilars (Starjemza), risankizumab/Skyrizi, mirikizumab/Omvoh, guselkumab/Tremfya; ANTI_INTEGRIN: vedolizumab/Entyvio, natalizumab/Tysabri; AMINOSALICYLATE: mesalamine/5-ASA (Pentasa, Lialda, Apriso, Asacol, Delzicol, Rowasa, Canasa), sulfasalazine, balsalazide, olsalazine; CORTICOSTEROID: prednisone, prednisolone/Orapred, methylprednisolone/Solu-Medrol, hydrocortisone/Solu-Cortef, dexamethasone, budesonide; IMMUNOMODULATOR: azathioprine/Imuran, mercaptopurine/6-MP, thioguanine, methotrexate, tacrolimus, cyclosporine; JAK_INHIBITOR: tofacitinib/Xeljanz, upadacitinib/Rinvoq, filgotinib/Jyseleca; S1P_MODULATOR: ozanimod/Zeposia, etrasimod/Velsipity, or sphingosine-1-phosphate (S1P) modulator; EXCLUSIVE_ENTERAL_NUTRITION: complete liquid formula, oral or NG, as the SOLE nutrition to induce Crohn remission ('EEN', 'formula only'). A formula brand alone is not enough. Exclude partial feeds, CDED, supplements, feeds for growth, and preoperative nutrition; NONE_OF_THE_ABOVE: unclear, out of scope (antibiotics, iron, vaccines, fluids), or an IBD-class drug the note gives for another indication (methotrexate for arthritis, tacrolimus after transplant, steroids for asthma or stress dosing, steroid cream, inhaler, or eye drops)."
         }
       },
       "required": [
@@ -138,19 +140,18 @@
       "title": "RxClassMention",
       "type": "object"
     },
-    "RxResponse": {
+    "RxCourseEvent": {
       "enum": [
-        "RESPONSE_OR_REMISSION",
-        "PARTIAL_RESPONSE",
-        "PRIMARY_NON_RESPONSE",
-        "LOSS_OF_RESPONSE",
+        "EFFICACY_FAILURE",
+        "SAFETY_FAILURE",
+        "NON_FAILURE_END",
+        "END_REASON_UNKNOWN",
         "NONE_OF_THE_ABOVE"
       ],
-      "title": "RxResponse",
+      "title": "RxCourseEvent",
       "type": "string"
     },
-    "RxResponseMention": {
-      "description": "Documented response of IBD disease activity to a specific medication.\nResponse is attributed to the medication, not overall disease course.",
+    "RxCourseEventMention": {
       "properties": {
         "has_mention": {
           "description": "Indicates whether the concept was mentioned in the text.",
@@ -165,17 +166,49 @@
           "title": "Spans",
           "type": "array"
         },
-        "rx_response": {
-          "$ref": "#/$defs/RxResponse",
+        "rx_course_event": {
+          "$ref": "#/$defs/RxCourseEvent",
           "default": "NONE_OF_THE_ABOVE",
-          "description": "IBD medication response for this medication. Choose one: RESPONSE_OR_REMISSION: documented improvement, clinical response, steroid-free remission, or sustained good control on this medication, with no later loss of effect noted; PARTIAL_RESPONSE: documented improvement but incomplete remission or persistent disease activity; PRIMARY_NON_RESPONSE: no meaningful initial response after an adequate induction or initial treatment trial; LOSS_OF_RESPONSE: initial response or remission followed later by recurrent symptoms, flare, active inflammation, dose escalation, switch, or discontinuation for active disease; NONE_OF_THE_ABOVE: response not mentioned, or not captured by these options."
+          "description": "EFFICACY_FAILURE: documented primary non-response, loss of response, or a statement that the drug failed or was ineffective, including historical reports. A dose increase, shorter interval, or switch alone is not enough; SAFETY_FAILURE: held or stopped for a drug-attributed toxicity, intolerance, reaction, or allergy; NON_FAILURE_END: ended for a documented non-failure reason: planned course or steroid taper completed, insurance, cost, supply, adherence, preference, pregnancy, planned surgery, intercurrent infection, remission-directed withdrawal, or transition of care; finishing induction of a drug continued as maintenance is not an end; END_REASON_UNKNOWN: stopped, or replaced by another drug, with no reason given (not NONE_OF_THE_ABOVE); NONE_OF_THE_ABOVE: no documented failure or end. A planned switch or an add-on does not end a course. A taper in progress, a dose reduction, a planned temporary hold, and a same-ingredient product change (biosimilar) do not end a course. EEN ends when exclusive feeding ends: completion or early stop for adherence is NON_FAILURE_END; stop for an attributed medical adverse event is SAFETY_FAILURE; escalation for persistent or worsening activity on EEN is EFFICACY_FAILURE. A feeding-route change or a relapse after completion is not an event of that course."
+        },
+        "rx_course_ended_bool": {
+          "default": false,
+          "description": "True for a documented end, dated or not; always true for NON_FAILURE_END and END_REASON_UNKNOWN. False for ongoing therapy, a hold, or no documented end.",
+          "title": "Rx Course Ended Bool",
+          "type": "boolean"
+        },
+        "rx_stop_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date this course ended, in ISO YYYY-MM-DD format (e.g. 2021-06-30); for EEN, the date exclusive feeding ended. When the text gives a date, always emit a full YYYY-MM-DD value. If only month or year precision is supported by the text, use the first possible date consistent with it (June 2021 -> 2021-06-01; 2021 -> 2021-01-01) and record the actual precision in rx_stop_date_precision. When the text gives no stop date, emit null, never a placeholder or free text. Never infer a stop from a missing refill, omission from a medication list, or expected supply.",
+          "title": "Rx Stop Date"
+        },
+        "rx_stop_date_precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DatePrecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Precision actually supported by the source text for rx_stop_date. DAY: day, month, and year were explicitly stated; MONTH: month and year were explicitly stated; YEAR: only year was explicitly stated; Use null when rx_stop_date is null."
         }
       },
       "required": [
         "has_mention",
         "spans"
       ],
-      "title": "RxResponseMention",
+      "title": "RxCourseEventMention",
       "type": "object"
     },
     "RxStartDateMention": {
@@ -196,6 +229,7 @@
         "rx_start_date": {
           "anyOf": [
             {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             },
             {
@@ -203,7 +237,7 @@
             }
           ],
           "default": null,
-          "description": "Date of the first dose of this medication, in ISO YYYY-MM-DD format (e.g. 2021-01-15). Always emit a full YYYY-MM-DD value. If only month or year precision is supported by the text, use the first possible date consistent with it (January 2021 -> 2021-01-01; 2021 -> 2021-01-01) and record the actual precision in rx_start_date_precision.",
+          "description": "Date of the first dose of this course, including a documented outside start or restart, in ISO YYYY-MM-DD format (e.g. 2021-01-15). When the text gives a date, always emit a full YYYY-MM-DD value. If only month or year precision is supported by the text, use the first possible date consistent with it (January 2021 -> 2021-01-01; 2021 -> 2021-01-01) and record the actual precision in rx_start_date_precision. When the text gives no start date, emit null, never a placeholder or free text such as 'unknown' or 'January 2021'.",
           "title": "Rx Start Date"
         },
         "rx_start_date_precision": {
@@ -216,7 +250,12 @@
             }
           ],
           "default": null,
-          "description": "Precision actually supported by the source text for rx_start_date. DAY: day, month, and year were explicitly stated; MONTH: month and year were explicitly stated; YEAR: only year was explicitly stated; Use Null when rx_start_date is null."
+          "description": "Precision actually supported by the source text for rx_start_date. DAY: day, month, and year were explicitly stated; MONTH: month and year were explicitly stated; YEAR: only year was explicitly stated; Use null when rx_start_date is null."
+        },
+        "rx_start_timing": {
+          "$ref": "#/$defs/RxStartTiming",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "FIRST_DOSE_THIS_ENCOUNTER: first dose of this course explicitly given at this visit or admission ('infusion #1 administered', 'loading dose given today', 'started IV methylprednisolone on admission'); STARTED_BEFORE_THIS_ENCOUNTER: prior or ongoing use, including maintenance and past courses. A same-ingredient product or route change during ongoing use is continuation; PLANNED_AFTER_THIS_ENCOUNTER: decided, ordered, or authorized; no dose given yet; NONE_OF_THE_ABOVE: timing unclear. For EEN, the first dose is when formula-only feeding began; tube placement alone is not enough."
         }
       },
       "required": [
@@ -226,92 +265,20 @@
       "title": "RxStartDateMention",
       "type": "object"
     },
-    "RxStatus": {
-      "description": "Medication Status, including intent, because chart review is not always\nidentical to FHIR MedicationRequest.status or MedicationRequest.intent.",
+    "RxStartTiming": {
       "enum": [
-        "INTENDED",
-        "CANCELLED",
-        "ACTIVE",
-        "ON_HOLD",
-        "COMPLETED",
-        "STOPPED",
+        "FIRST_DOSE_THIS_ENCOUNTER",
+        "STARTED_BEFORE_THIS_ENCOUNTER",
+        "PLANNED_AFTER_THIS_ENCOUNTER",
         "NONE_OF_THE_ABOVE"
       ],
-      "title": "RxStatus",
+      "title": "RxStartTiming",
       "type": "string"
-    },
-    "RxStatusMention": {
-      "properties": {
-        "has_mention": {
-          "description": "Indicates whether the concept was mentioned in the text.",
-          "title": "Has Mention",
-          "type": "boolean"
-        },
-        "spans": {
-          "description": "The verbatim text where this concept was mentioned.",
-          "items": {
-            "type": "string"
-          },
-          "title": "Spans",
-          "type": "array"
-        },
-        "rx_status": {
-          "$ref": "#/$defs/RxStatus",
-          "default": "NONE_OF_THE_ABOVE",
-          "description": "Status of this IBD medication. Choose one: INTENDED: planned, ordered, or prescribed but not yet started; CANCELLED: order withdrawn before any doses were administered; ACTIVE: currently prescribed, currently taking, or ongoing; ON_HOLD: temporarily paused, suspended, or interrupted; COMPLETED: finite course finished as intended; STOPPED: permanently discontinued; NONE_OF_THE_ABOVE: status not mentioned, unclear, or not captured by these options."
-        }
-      },
-      "required": [
-        "has_mention",
-        "spans"
-      ],
-      "title": "RxStatusMention",
-      "type": "object"
-    },
-    "RxTreatmentPhase": {
-      "description": "IBD treatment phase (induction, maintenance, or rescue).",
-      "enum": [
-        "INDUCTION",
-        "MAINTENANCE",
-        "RESCUE",
-        "NONE_OF_THE_ABOVE"
-      ],
-      "title": "RxTreatmentPhase",
-      "type": "string"
-    },
-    "RxTreatmentPhaseMention": {
-      "properties": {
-        "has_mention": {
-          "description": "Indicates whether the concept was mentioned in the text.",
-          "title": "Has Mention",
-          "type": "boolean"
-        },
-        "spans": {
-          "description": "The verbatim text where this concept was mentioned.",
-          "items": {
-            "type": "string"
-          },
-          "title": "Spans",
-          "type": "array"
-        },
-        "rx_treatment_phase": {
-          "$ref": "#/$defs/RxTreatmentPhase",
-          "default": "NONE_OF_THE_ABOVE",
-          "description": "IBD treatment phase for this medication. Choose one: INDUCTION: initial therapy intended to bring active disease into remission; MAINTENANCE: ongoing therapy to sustain remission and prevent relapse; RESCUE: therapy for a severe or treatment-refractory flare; NONE_OF_THE_ABOVE: treatment phase not mentioned, unclear, or not captured by these options."
-        }
-      },
-      "required": [
-        "has_mention",
-        "spans"
-      ],
-      "title": "RxTreatmentPhaseMention",
-      "type": "object"
     }
   },
-  "description": "Create one RxAnnotation per medication or medication-class context when possible.\n\nMedication class, status, treatment phase, response, start date, and adverse\ndrug events should refer to the same medication or medication-class context.\nThe exact medication name, brand name, biosimilar, abbreviation, or class phrase\nshould be captured in the supporting spans when present.",
+  "description": "One annotation per IBD course, including current, prior, outside, planned,\nand EEN. Split stop/restart courses. Tie fields and spans to the same\ncourse. Exclude family history.\n\nDates are documented clinical event dates in YYYY-MM-DD format, or null.\nNever use the note, encounter, or refill date. Start date is null for plans\nand for an undated first dose.",
   "properties": {
     "rx_annotations": {
-      "description": "Medication-level annotations for IBD medications mentioned in the chart. Include current, historical, planned, stopped, held, completed, or failed medications. Create separate RxAnnotation instances for separate medications.",
       "items": {
         "$ref": "#/$defs/RxAnnotation"
       },

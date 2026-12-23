@@ -17,6 +17,9 @@
                         join   -> 'cross' (default; a mention with an empty list yields no
                                   rows) or 'left' (an empty list still yields one row with
                                   NULLs, as for a medication's adverse events)
+                        ordinality -> None, or a column name for each element's 1-based
+                                  position in its list (UNNEST ... WITH ORDINALITY). Select it
+                                  with an expr column.
     output_columns -> ordered output columns after the standard  Each entry is one of:
                         {root, path, alias, transform?}
                             <transform>(<root>.<path>) AS <alias>, where root is
@@ -26,6 +29,10 @@
                             a raw SQL expression AS <alias>, for computed columns that cannot
                             be expressed as a single path. The source table is always
                             aliased `nlp`.
+                      Every entry also has sql_type (default 'varchar'). Any other type
+                      wraps the value in CAST(... AS <sql_type>), so the populated table has
+                      the same column types as the empty one the builder creates when there
+                      are no source tables, whatever DDL the source table was created with.
 
   The standard columns are fixed here, not configurable, so every wide table shares the
   same leading shape and downstream SQL can rely on it.
@@ -45,22 +52,34 @@ SELECT DISTINCT
     nlp.system_fingerprint AS system_fingerprint
 {%- for column in output_columns %},
     {%- if column.expr is defined %}
-    {{ column.expr }} AS {{ column.alias }}
+        {%- set value = column.expr %}
     {%- elif column.transform is defined %}
-    {{ column.transform }}({{ column.root }}.{{ column.path }}) AS {{ column.alias }}
+        {%- set value = column.transform ~ '(' ~ column.root ~ '.' ~ column.path ~ ')' %}
     {%- else %}
-    {{ column.root }}.{{ column.path }} AS {{ column.alias }}
+        {%- set value = column.root ~ '.' ~ column.path %}
+    {%- endif %}
+    {%- if column.sql_type != 'varchar' %}
+    CAST({{ value }} AS {{ column.sql_type }}) AS {{ column.alias }}
+    {%- else %}
+    {{ value }} AS {{ column.alias }}
     {%- endif %}
 {%- endfor %}
 FROM
     {{ table_name }} AS nlp
 {%- for collection in unnest_paths %}
-    {%- if collection.join == 'left' %}
-    LEFT JOIN UNNEST({{ collection.root }}.{{ collection.path }})
-        AS t_{{ collection.alias }} ({{ collection.alias }}) ON TRUE
+    {%- if collection.ordinality %}
+        {%- set with_ordinality = ' WITH ORDINALITY' %}
+        {%- set row_columns = collection.alias ~ ', ' ~ collection.ordinality %}
     {%- else %}
-    CROSS JOIN UNNEST({{ collection.root }}.{{ collection.path }})
-        AS t_{{ collection.alias }} ({{ collection.alias }})
+        {%- set with_ordinality = '' %}
+        {%- set row_columns = collection.alias %}
+    {%- endif %}
+    {%- if collection.join == 'left' %}
+    LEFT JOIN UNNEST({{ collection.root }}.{{ collection.path }}){{ with_ordinality }}
+        AS t_{{ collection.alias }} ({{ row_columns }}) ON TRUE
+    {%- else %}
+    CROSS JOIN UNNEST({{ collection.root }}.{{ collection.path }}){{ with_ordinality }}
+        AS t_{{ collection.alias }} ({{ row_columns }})
     {%- endif %}
 {%- endfor %}
 {%- if task_versions %}

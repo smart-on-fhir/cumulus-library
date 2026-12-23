@@ -131,9 +131,10 @@ mentions =
 neg_source_table = neg_source_table
 output_columns =
     [
-        {"root": "nlp.result", "path": "a.b", "alias": "b"},
-        {"root": "med", "path": "kind.kind", "alias": "kind_upper", "transform": "UPPER"},
-        {"expr": "nlp.result.d.flag OR nlp.result.e.flag", "alias": "any_flag"}
+        {"root": "nlp.result", "path": "a.b", "alias": "b", "sql_type": "varchar"},
+        {"root": "med", "path": "kind.kind", "alias": "kind_upper", "transform": "UPPER", "sql_type": "varchar"},
+        {"root": "med", "path": "count.count", "alias": "med_count", "sql_type": "integer"},
+        {"expr": "nlp.result.d.flag OR nlp.result.e.flag", "alias": "any_flag", "sql_type": "boolean"}
     ]
 output_table_name = 'created_table'
 parent_field = 'parent'
@@ -525,8 +526,8 @@ tier = 2
 type_casts={"b": "VARCHAR"}
 unnest_paths =
     [
-        {"root": "nlp.result", "path": "meds", "alias": "med", "join": "cross"},
-        {"root": "med", "path": "events", "alias": "event", "join": "left"}
+        {"root": "nlp.result", "path": "meds", "alias": "med", "join": "cross", "ordinality": "med_ordinal"},
+        {"root": "med", "path": "events", "alias": "event", "join": "left", "ordinality": None}
     ]
 unnests = 
     [

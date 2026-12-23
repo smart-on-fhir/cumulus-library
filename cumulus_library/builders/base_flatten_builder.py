@@ -46,7 +46,7 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
         # Normalize everything up front, so that a bad config fails when it is loaded rather
         # than partway through a build.
         self._normalized = {
-            name: self._normalize(name, table)
+            name: self._normalize_table_config(name, table)
             for name, table in self._workflow_config.tables.items()
         }
 
@@ -54,11 +54,17 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
     # What subclasses provide
     ###########################################################################
     @abc.abstractmethod
-    def _normalize(self, name: str, table: msgspec.Struct) -> dict:
-        """Resolves a table's config into the keyword arguments its template needs"""
+    def _normalize_table_config(self, name: str, table: msgspec.Struct) -> dict:
+        """
+        Validates a table's config and resolves its defaults, when the config is loaded
+
+        :param name: the table's key in the TOML, used in error messages
+        :param table: the table's config, as decoded from the TOML
+        :returns: the config-specific keyword arguments for the table's template
+        """
 
     @abc.abstractmethod
-    def _render(
+    def _render_populated_query(
         self,
         *,
         dest_table: str,
@@ -66,11 +72,32 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
         task_versions: list[int],
         normalized: dict,
     ) -> str:
-        """Renders the table's SQL from its source tables"""
+        """
+        Renders the query that creates the table from its source tables
+
+        Only called when there is at least one source table. See _get_empty_table_schema for
+        what happens otherwise.
+        """
 
     @abc.abstractmethod
-    def _empty_columns_and_types(self, normalized: dict) -> tuple[list[str], list[str]]:
-        """Returns (column names, column types) for the table when it has no source tables"""
+    def _get_empty_table_schema(self, normalized: dict) -> tuple[list[str], list[str]]:
+        """
+        Returns (column names, column types) for the table when it has no source tables
+
+        These should match what _render_populated_query would create, so that downstream SQL
+        works the same whether or not NLP has run.
+        """
+
+    def _localize_sql_types(self, name: str, normalized: dict) -> dict:
+        """
+        Transforms a config's declared SQL types for the current database, if it has any.
+        noop by default.
+
+        Note: this is separate from _normalize_table_config because the database isn't known
+        when a config loads. It runs before the populated and empty paths split,
+        so both see the same types.
+        """
+        return normalized
 
     ###########################################################################
     # Shared behavior
@@ -80,25 +107,34 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
         """Returns the destination table for a table entry, like 'my_study__llm_age_wide'"""
         return f"{prefix}__llm_{name.lower()}_{suffix}"
 
-    def _source_task(self, name: str) -> str:
+    def _get_source_task_name(self, name: str) -> str:
+        """Returns the NLP task that feeds a table: its `source_task`, or else its own name"""
         return (self._workflow_config.tables[name].source_task or name).lower()
 
-    def _source_tables(self, config: base_utils.StudyConfig, prefix: str, name: str) -> list[str]:
-        """Finds the NLP result tables that have data and feed this table, in a stable order"""
-        task = self._source_task(name)
+    def _find_source_tables(
+        self, config: base_utils.StudyConfig, prefix: str, name: str
+    ) -> list[str]:
+        """
+        Returns the NLP result tables that feed a table, one per model, sorted by name
+
+        These are the tables for the config's `source_models`, or else every model's table for
+        the task. Tables without a `result` column are skipped.
+        """
+        task = self._get_source_task_name(name)
         table = self._workflow_config.tables[name]
         stem = f"{prefix}__nlp_{task}_"
 
         if table.source_models:
             candidates = [f"{stem}{model}" for model in table.source_models]
         else:
-            candidates = self._discover_tables(config, stem)
+            candidates = self._find_tables_with_prefix(config, stem)
             # If this study has another task whose name extends ours (say 'lab' and
             # 'lab_panel_cbc'), its tables also start with our stem. Those are not ours.
             longer = {
-                f"{prefix}__nlp_{self._source_task(other)}_"
+                f"{prefix}__nlp_{self._get_source_task_name(other)}_"
                 for other in self._workflow_config.tables
-                if self._source_task(other) != task and self._source_task(other).startswith(task)
+                if self._get_source_task_name(other) != task
+                and self._get_source_task_name(other).startswith(task)
             }
             candidates = [c for c in candidates if not any(c.startswith(x) for x in longer)]
 
@@ -108,13 +144,14 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
                 f"Discovering NLP tables for {name}...", total=len(candidates)
             )
             for candidate in candidates:
-                if self._is_table_valid(config.db, candidate):
+                if self._has_result_column(config.db, candidate):
                     valid.append(candidate)
                 progress.advance(progress_task)
         return sorted(valid)
 
     @staticmethod
-    def _discover_tables(config: base_utils.StudyConfig, stem: str) -> list[str]:
+    def _find_tables_with_prefix(config: base_utils.StudyConfig, stem: str) -> list[str]:
+        """Returns every table in the study's schema whose name starts with (and extends) stem"""
         query = base_templates.get_select_from_single_query(
             schema="information_schema",
             table_name="tables",
@@ -126,7 +163,7 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
         return [row[0] for row in config.db.cursor().execute(query).fetchall()]
 
     @staticmethod
-    def _is_table_valid(database: databases.DatabaseBackend, table_name: str) -> bool:
+    def _has_result_column(database: databases.DatabaseBackend, table_name: str) -> bool:
         """Whether a table exists and has a `result` column to flatten"""
         return sql_utils.is_field_present(
             database=database,
@@ -135,17 +172,18 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
             expected={},
         )
 
-    def _make_query(
+    def _make_table_query(
         self,
         config: base_utils.StudyConfig,
         prefix: str,
         name: str,
         task_versions: Iterable[int],
     ) -> str:
+        """Returns the query that creates one table, populated if it has source tables or empty"""
         dest_table = self.dest_table_name(prefix, name, self.table_suffix)
-        normalized = self._normalized[name]
-        if table_names := self._source_tables(config, prefix, name):
-            return self._render(
+        normalized = self._localize_sql_types(name, self._normalized[name])
+        if table_names := self._find_source_tables(config, prefix, name):
+            return self._render_populated_query(
                 dest_table=dest_table,
                 table_names=table_names,
                 task_versions=list(task_versions),
@@ -153,7 +191,7 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
             )
         # Nothing to flatten yet, but create the table anyway so that downstream SQL that
         # reads it still works, and with the same columns it would have had.
-        cols, types = self._empty_columns_and_types(normalized)
+        cols, types = self._get_empty_table_schema(normalized)
         return base_templates.get_ctas_empty_query(
             schema_name=config.schema,
             table_name=dest_table,
@@ -168,10 +206,11 @@ class BaseFlattenBuilder(BaseTableBuilder, abc.ABC):
         manifest: study_manifest.StudyManifest,
         **kwargs,
     ):
+        """Queues one query for each `[tables.<name>]` entry in the config"""
         prefix = manifest.get_study_prefix()
         if not prefix:
             raise errors.NlpTableConfigError(
                 f"{self.config_type} workflows need a study_prefix in the study's manifest"
             )
         for name, table in self._workflow_config.tables.items():
-            self.queries.append(self._make_query(config, prefix, name, table.task_versions))
+            self.queries.append(self._make_table_query(config, prefix, name, table.task_versions))

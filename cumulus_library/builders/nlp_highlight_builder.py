@@ -18,10 +18,10 @@ class NlpHighlightBuilder(base_flatten_builder.BaseFlattenBuilder):
     table_suffix = "highlights"
     workflow_type = base_flatten_utils.HighlightWorkflow
 
-    def _normalize(self, name: str, table: base_flatten_utils.HighlightTable) -> dict:
+    def _normalize_table_config(self, name: str, table: base_flatten_utils.HighlightTable) -> dict:
         return {"mentions": base_flatten_utils.normalize_highlights(table.mentions, owner=name)}
 
-    def _render(self, *, dest_table, table_names, task_versions, normalized) -> str:
+    def _render_populated_query(self, *, dest_table, table_names, task_versions, normalized) -> str:
         return base_templates.get_template(
             "nlp_highlight",
             dest_table=dest_table,
@@ -30,9 +30,9 @@ class NlpHighlightBuilder(base_flatten_builder.BaseFlattenBuilder):
             **normalized,
         )
 
-    def _empty_columns_and_types(self, normalized: dict) -> tuple[list[str], list[str]]:
+    def _get_empty_table_schema(self, normalized: dict) -> tuple[list[str], list[str]]:
         """
         Every highlight table has the same flat shape, so the empty one is a constant
         """
-        cols = base_flatten_utils.HIGHLIGHT_COLUMNS
-        return cols, ["varchar"] * len(cols)
+        types = base_flatten_utils.HIGHLIGHT_COLUMN_TYPES
+        return list(types), list(types.values())
