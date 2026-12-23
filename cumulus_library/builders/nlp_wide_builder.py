@@ -18,7 +18,7 @@ class NlpWideBuilder(base_flatten_builder.BaseFlattenBuilder):
     table_suffix = "wide"
     workflow_type = base_flatten_utils.WideWorkflow
 
-    def _normalize(self, name: str, table: base_flatten_utils.WideTable) -> dict:
+    def _normalize_table_config(self, name: str, table: base_flatten_utils.WideTable) -> dict:
         unnests, columns = base_flatten_utils.normalize_wide_table(
             table.unnest_paths, table.columns, owner=name
         )
@@ -26,7 +26,11 @@ class NlpWideBuilder(base_flatten_builder.BaseFlattenBuilder):
         # sample variable (a list of strings) for other templates, so reusing it here would collide.
         return {"unnest_paths": unnests, "output_columns": columns}
 
-    def _render(self, *, dest_table, table_names, task_versions, normalized) -> str:
+    def _localize_sql_types(self, name: str, normalized: dict) -> dict:
+        columns = base_flatten_utils.localize_sql_types(normalized["output_columns"], owner=name)
+        return {**normalized, "output_columns": columns}
+
+    def _render_populated_query(self, *, dest_table, table_names, task_versions, normalized) -> str:
         return base_templates.get_template(
             "nlp_wide",
             dest_table=dest_table,
@@ -35,7 +39,7 @@ class NlpWideBuilder(base_flatten_builder.BaseFlattenBuilder):
             **normalized,
         )
 
-    def _empty_columns_and_types(self, normalized: dict) -> tuple[list[str], list[str]]:
+    def _get_empty_table_schema(self, normalized: dict) -> tuple[list[str], list[str]]:
         """
         The empty table has exactly the columns the populated one would
         """

@@ -5,13 +5,15 @@ import textwrap
 from types import SimpleNamespace
 
 import duckdb
+import pyarrow
 import pytest
 import sqlglot
 
 from cumulus_library import cli, errors
 from cumulus_library.builders import nlp_highlight_builder, nlp_wide_builder
-from cumulus_library.builders.nlp import base_flatten_utils
+from cumulus_library.builders.nlp import base_flatten_utils, driver
 from tests.conftest import duckdb_args
+from tests.test_data.nlp_artifacts_ibd.models import treatment
 
 PREFIX = "flat"
 MANIFEST = SimpleNamespace(get_study_prefix=lambda: PREFIX)
@@ -444,12 +446,75 @@ def test_wide_columns_have_their_declared_types(tmp_path, mock_db_config, popula
     )
     if populated:
         # Only the declared non-varchar columns are wrapped, and the transform sits inside
-        assert "CAST(TRIM(mentions.padded) AS integer) AS padded" in query
+        # (and `integer` is spelled DuckDB's way)
+        assert "CAST(TRIM(mentions.padded) AS INT) AS padded" in query
         # 'VARCHAR' is canonicalized, so it doesn't get a needless CAST
         assert "mentions.thing AS shouted" in query
         assert data == [("a", 3, 4, True, "a")]
     else:
         assert data == []
+
+
+TREATMENT_TOML = (
+    pathlib.Path(__file__).parents[2] / "test_data/nlp_flatten_ibd/treatment_wide.toml"
+).read_text()
+
+
+def mismatched_types(tmp_path, config, toml: str) -> dict[str, tuple[str, str]]:
+    """
+    Builds a treatment table empty, then populated, and returns the columns whose type differs,
+    as {name: (empty type, populated type)}.
+
+    The source table gets its types from the NLP driver's own schema conversion, so a column's
+    populated type is what a real NLP run would produce. It holds a row, so CASTs really run.
+    """
+
+    def build() -> dict[str, str]:
+        path = write(tmp_path, toml)
+        run(nlp_wide_builder.NlpWideBuilder(toml_config_path=path), config)
+        return {c[0]: c[1] for c in rows(config, f"DESCRIBE {PREFIX}__llm_treatment_wide")}
+
+    empty = build()
+    config.db.cursor().execute(f"DROP TABLE {PREFIX}__llm_treatment_wide")
+
+    task = SimpleNamespace(response_schema=treatment.IbdTreatmentAnnotations)
+    schema = driver.get_schema_for_task(task)
+    course = {
+        "rx_class": {"rx_class": "ANTI_TNF", "spans": [[0, 10]]},
+        "rx_course_event": {"rx_course_ended_bool": True},
+    }
+    row = {"task_version": 8, "result": {"rx_annotations": [course]}}
+    config.db.cursor().register("nlp_rows", pyarrow.Table.from_pylist([row], schema=schema))
+    config.db.cursor().execute(
+        f"CREATE TABLE {PREFIX}__nlp_treatment_gpt_oss_120b AS SELECT * FROM nlp_rows"
+    )
+    populated = build()
+    assert rows(config, f"SELECT count(*) FROM {PREFIX}__llm_treatment_wide") == [(1,)]
+
+    assert list(empty) == list(populated)
+    return {c: (empty[c], populated[c]) for c in empty if empty[c] != populated[c]}
+
+
+def test_wide_types_match_the_response_schema(tmp_path, mock_db_config):
+    """
+    A config that declares its types, nested arrays included, gives one schema before and
+    after NLP has run
+    """
+    assert mismatched_types(tmp_path, mock_db_config, TREATMENT_TOML) == {}
+
+
+def test_wide_undeclared_type_is_a_mismatch(tmp_path, mock_db_config):
+    """
+    A non-string field without a sql_type is varchar only while the table is empty. This also
+    guards the test above against passing vacuously.
+    """
+    declared = 'root = "med", sql_type = "boolean"'
+    assert declared in TREATMENT_TOML
+    toml = TREATMENT_TOML.replace(declared, 'root = "med"')
+
+    assert mismatched_types(tmp_path, mock_db_config, toml) == {
+        "rx_course_ended_bool": ("VARCHAR", "BOOLEAN")
+    }
 
 
 @pytest.mark.parametrize("populated", [False, True], ids=["empty", "populated"])

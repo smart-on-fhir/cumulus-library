@@ -1,9 +1,11 @@
 """Tests for the wide/highlight table config vocabulary and its normalization"""
 
+from unittest import mock
+
 import msgspec
 import pytest
 
-from cumulus_library import errors
+from cumulus_library import db_config, errors
 from cumulus_library.builders.nlp import base_flatten_utils
 
 
@@ -163,6 +165,35 @@ def test_sql_type_canonicalizes_varchar_only(declared, normalized):
     """The template CASTs anything but exactly 'varchar', so 'VARCHAR' must not cause a CAST"""
     _, [col] = columns({"path": "v", "sql_type": declared})
     assert col["sql_type"] == normalized
+
+
+@pytest.mark.parametrize(
+    ("db_type", "sql_type", "expected"),
+    [
+        ("athena", "array(array(integer))", "array(array(integer))"),
+        ("duckdb", "array(array(integer))", "INT[][]"),
+        ("duckdb", "row(Ab integer)", "STRUCT(Ab INT)"),
+        # Must stay lowercase, or the template would add a needless CAST
+        ("duckdb", "varchar", "varchar"),
+    ],
+)
+def test_sql_types_are_localized(db_type, sql_type, expected):
+    _, cols = columns({"path": "v", "sql_type": sql_type})
+
+    with mock.patch.object(db_config, "db_type", db_type):
+        [localized] = base_flatten_utils.localize_sql_types(cols, owner="t")
+
+    assert localized["sql_type"] == expected
+    # The input is reused between builds, so it must not be changed
+    assert cols[0]["sql_type"] == sql_type
+
+
+@mock.patch.object(db_config, "db_type", "duckdb")
+def test_invalid_sql_type_names_the_table_and_column():
+    _, cols = columns({"path": "v", "sql_type": "aray(integer)"})
+
+    with pytest.raises(errors.NlpTableConfigError, match=r"t: column 'v' .*'aray\(integer\)'"):
+        base_flatten_utils.localize_sql_types(cols, owner="t")
 
 
 def test_expr_column_is_kept_verbatim():

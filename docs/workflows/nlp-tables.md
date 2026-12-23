@@ -189,7 +189,8 @@ Every wide table starts with the same seven columns: `note_ref`, `encounter_ref`
 - `transform`: a single-argument SQL function to wrap the value in, like `UPPER`.
 - `sql_type`: the column's type (default `varchar`). Any other type is `CAST` to, so the column has
   the same type whether the table is built from source tables or created empty because there are
-  none yet.
+  none yet. Use Athena's syntax for nested types, like `array(array(integer))` for a `spans` field.
+  It is translated for you when building against DuckDB.
 
 For a value that no single path can express, use raw SQL instead of `path`:
 

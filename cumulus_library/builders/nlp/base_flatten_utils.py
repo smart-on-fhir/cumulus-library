@@ -25,8 +25,9 @@ never derive anything.
 from typing import Any, Literal, TypedDict, get_args
 
 import msgspec
+import sqlglot
 
-from cumulus_library import errors
+from cumulus_library import db_config, errors
 from cumulus_library.builders.nlp import pydantic_primitives
 
 # The alias of the source table inside both templates, and the struct every path is relative
@@ -125,7 +126,8 @@ class ColumnSpec(msgspec.Struct, **_STRUCT_OPTIONS):
 
     ``sql_type`` is the column's type (default varchar). Any other type is CAST to on the
     populated path and used as-is when there are no source tables and an empty table has to be
-    created instead, so both paths produce the same schema.
+    created instead, so both paths produce the same schema. Write it in Athena (Trino) syntax,
+    like ``array(integer)``. It is translated when building against DuckDB.
     """
 
     path: str | None = None
@@ -368,6 +370,31 @@ def normalize_wide_table(
     if duplicates := sorted({a for a in aliases if aliases.count(a) > 1}):
         raise errors.NlpTableConfigError(f"{owner}: duplicate output columns {duplicates}")
     return unnests, normalized
+
+
+def localize_sql_types(columns: list[NormalizedColumn], *, owner: str) -> list[NormalizedColumn]:
+    """Returns the columns with each ``sql_type`` spelled for the current database.
+
+    Configs use Athena (Trino) type syntax. DuckDB spells nested types differently, like
+    ``integer[]`` for ``array(integer)``, so translate them there. Athena gets them verbatim.
+    """
+    if db_config.db_type != "duckdb":
+        return columns
+
+    localized: list[NormalizedColumn] = []
+    for column in columns:
+        # The template looks for exactly 'varchar', and it's the same in both dialects
+        if column["sql_type"] != "varchar":
+            try:
+                parsed = sqlglot.exp.DataType.build(column["sql_type"], dialect="trino")
+            except sqlglot.errors.ParseError as exc:
+                raise errors.NlpTableConfigError(
+                    f"{owner}: column {column['alias']!r} has an invalid sql_type"
+                    f" {column['sql_type']!r}"
+                ) from exc
+            column = {**column, "sql_type": parsed.sql("duckdb")}
+        localized.append(column)
+    return localized
 
 
 def normalize_highlights(
