@@ -75,7 +75,7 @@
         {%- for span_path in span_paths %}
             {{ root }}.{{ span_path }}{{ "," if not loop.last }}
         {%- endfor %}
-        ], s -> s IS NOT NULL))))
+        ], lambda s : s IS NOT NULL))))
 {%- endmacro -%}
 
 {#- The actual table logic - -#}

@@ -15,13 +15,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ]), lambda s : s IS NOT NULL))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ]), lambda s : s IS NOT NULL))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_class
         'Medication Class' AS sublabel_name,
         CAST(mention0.rx_class.rx_class AS VARCHAR) AS sublabel_value
@@ -43,7 +43,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ]), lambda s : s IS NOT NULL))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,
@@ -60,13 +60,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_status
         'Medication Status' AS sublabel_name,
         CAST(mention0.rx_status.rx_status AS VARCHAR) AS sublabel_value
@@ -88,7 +88,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ], lambda s : s IS NOT NULL)))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,
@@ -105,13 +105,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_treatment_phase
         'Medication Treatment Phase' AS sublabel_name,
         CAST(mention0.rx_treatment_phase.rx_treatment_phase AS VARCHAR) AS sublabel_value
@@ -133,7 +133,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ], lambda s : s IS NOT NULL)))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,
@@ -150,13 +150,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_start_date
         'Medication Start Date' AS sublabel_name,
         CAST(mention0.rx_start_date.rx_start_date AS VARCHAR) AS sublabel_value
@@ -178,7 +178,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ], lambda s : s IS NOT NULL)))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,
@@ -195,13 +195,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_start_date
         'Medication Start Date Precision' AS sublabel_name,
         CAST(mention0.rx_start_date.rx_start_date_precision AS VARCHAR) AS sublabel_value
@@ -223,7 +223,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ], lambda s : s IS NOT NULL)))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,
@@ -240,13 +240,13 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR), ':', CAST(ARRAY_MAX(FLATTEN(FLATTEN(FILTER(ARRAY[
             mention0.rx_class.spans,
             mention0.rx_status.spans,
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) AS VARCHAR)) AS span,
+        ], lambda s : s IS NOT NULL)))) AS VARCHAR)) AS span,
         -- Handle sublabel_name and sublabel_value per rx_response
         'Medication Response' AS sublabel_name,
         CAST(mention0.rx_response.rx_response AS VARCHAR) AS sublabel_value
@@ -268,7 +268,7 @@ CREATE TABLE ibd__llm_treatment_highlights AS
             mention0.rx_treatment_phase.spans,
             mention0.rx_start_date.spans,
             mention0.rx_response.spans
-        ], s -> s IS NOT NULL)))) IS NOT NULL
+        ], lambda s : s IS NOT NULL)))) IS NOT NULL
     UNION ALL
     SELECT
         nlp.note_ref,

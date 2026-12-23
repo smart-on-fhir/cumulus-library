@@ -280,7 +280,7 @@ class DuckDatabaseBackend(base.DatabaseBackend):
             TO '{parquet_path}'
             (FORMAT parquet)
             """  # noqa: S608
-        self.connection.execute(query)
+        self.connection.cursor().execute(query)
         return True
 
     def _write_thread(self, query, verbose, progress_bar, task, query_console_output, datasets):
