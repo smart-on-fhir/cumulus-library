@@ -672,6 +672,70 @@ def test_disabling_stats(mock_client, tmp_path, mock_db_config, note_source):
 
 
 @mock.patch("openai.OpenAI")
+def test_system_prompt_rendered_once_per_task(mock_client, tmp_path, mock_db_config):
+    """Every note gets its own table's system prompt, but we only render it once per table."""
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path,
+        {
+            "age": {"system_prompt": "age: %JSON-SCHEMA%"},
+            "race": {"system_prompt": "race: %JSON-SCHEMA%"},
+        },
+        schema=nlp_utils.object_schema(hello="integer"),
+    )
+    with open(f"{tmp_path}/dxr.ndjson", "w", encoding="utf8") as f:
+        add_dxr("1", "first note", f)
+        add_dxr("2", "second note", f)
+        add_dxr("3", "third note", f)
+
+    model = nlp_utils.MockModel(mock_client)
+    sent = []
+
+    def handler(**kwargs):
+        sent.append((kwargs["messages"][0]["content"], model.note_text_of(kwargs)))
+        return {"hello": 1}
+
+    model.mock_openai_handler(handler)
+
+    with mock.patch.object(
+        driver, "render_system_prompt", wraps=driver.render_system_prompt
+    ) as mock_render:
+        builder, _ = nlp_utils.run_workflow(
+            workflow_path,
+            mock_db_config,
+            notes=note_utils.NoteSource([tmp_path]),
+            nlp_config=model.nlp_config(),
+        )
+
+    assert mock_render.call_count == 2  # once per table, not per note
+    schemas = {
+        name: json.dumps(task.response_schema.model_json_schema())
+        for name, task in builder._workflow_config.tables.items()
+    }
+    assert sorted(sent) == sorted(
+        (f"{name}: {schemas[name]}", note)
+        for name in ("age", "race")
+        for note in ("first note", "second note", "third note")
+    )
+
+
+@pytest.mark.parametrize(
+    "system_prompt,expected,schema_calls",
+    [
+        (None, "", 0),
+        ("no placeholder", "no placeholder", 0),
+        ("%JSON-SCHEMA% and %JSON-SCHEMA%", '{"a": 1} and {"a": 1}', 1),
+    ],
+)
+def test_system_prompt_only_generates_schema_if_asked(system_prompt, expected, schema_calls):
+    schema = mock.MagicMock()
+    schema.model_json_schema.return_value = {"a": 1}
+    task = workflow.NlpTask(system_prompt=system_prompt, response_schema=schema)
+
+    assert driver.render_system_prompt(task) == expected
+    assert schema.model_json_schema.call_count == schema_calls
+
+
+@mock.patch("openai.OpenAI")
 def test_failed_notes_are_counted_per_table(mock_client, tmp_path, mock_db_config):
     """A note whose call raises is counted against its own table, and only that table.
 
