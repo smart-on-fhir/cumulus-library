@@ -15,7 +15,7 @@ import pytest
 from cumulus_library import cli, errors, note_utils, study_manifest
 from cumulus_library.actions import builder
 from cumulus_library.builders import nlp_builder
-from cumulus_library.builders.nlp import estimate, models, providers
+from cumulus_library.builders.nlp import driver, estimate, models, providers
 from tests import conftest, nlp_utils
 from tests.nlp_utils import add_dxr
 
@@ -121,6 +121,15 @@ def test_estimate_counts_like_a_real_run(mock_boto, mock_openai, tmp_path, mock_
     mock_boto.assert_not_called()
     mock_openai.assert_not_called()
     assert study_tables(mock_db_config) == set()
+
+
+def test_estimate_renders_system_prompt_once_per_task(tmp_path, mock_db_config):
+    with mock.patch.object(
+        driver, "render_system_prompt", wraps=driver.render_system_prompt
+    ) as mock_render:
+        result, _output = run_estimate(tmp_path, mock_db_config, make_config())
+    assert result.total_notes == 4
+    assert mock_render.call_count == 2  # once per table, not per note
 
 
 @pytest.mark.parametrize("model,provider", [("gpt4o", "azure"), ("gpt-oss-120b", "bedrock")])

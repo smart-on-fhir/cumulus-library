@@ -78,6 +78,11 @@ def estimate_nlp(
         tokens={name: providers.TokenStats() for name in tables},
     )
 
+    # The system prompt is the same for every note, so only render and count it once per task
+    system_tokens = {
+        name: count_tokens(driver.render_system_prompt(task)) for name, task in tables.items()
+    }
+
     for note_res in notes.progress_iter("Estimating NLP cost..."):
         estimate.available += 1
         try:
@@ -89,11 +94,11 @@ def estimate_nlp(
         for (task_name, task), note_filter in zip(tables.items(), filters, strict=True):
             if not note_filter(note_res, text=text):
                 continue
-            system, user = driver.render_prompt(task, text)
+            user_tokens = count_tokens(driver.render_user_prompt(task, text))
             estimate.notes[task_name] += 1
             # Every input token is billed as new input: no discount for prompt caching
             estimate.tokens[task_name] += providers.TokenStats(
-                new_input_tokens=count_tokens(system) + count_tokens(user),
+                new_input_tokens=system_tokens[task_name] + user_tokens,
                 output_tokens=estimate.response_tokens,
             )
 

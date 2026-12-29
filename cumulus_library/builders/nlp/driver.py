@@ -196,20 +196,26 @@ def get_output_path_for_task(
     return cfs.FsPath(cache_root, "nlp", prefix, upload_name)
 
 
-def render_prompt(task: workflow.NlpTask, text: str) -> tuple[str, str]:
-    """
-    Fills a task's prompt templates in for one note, returning (system, user) prompts.
+# Both render functions are shared by the real run and the cost estimate
 
-    Shared by the real run and the cost estimate, so the estimate counts exactly what we send.
+
+def render_system_prompt(task: workflow.NlpTask) -> str:
     """
-    schema = task.response_schema.model_json_schema()
+    Fills in a task's system prompt template.
+
+    This is the same for every note, so call it once per task and reuse the result.
+    """
     system = task.system_prompt or ""
-    system = system.replace("%JSON-SCHEMA%", json.dumps(schema))
+    if "%JSON-SCHEMA%" in system:  # generating the schema is slow, so only do it if asked
+        schema = task.response_schema.model_json_schema()
+        system = system.replace("%JSON-SCHEMA%", json.dumps(schema))
+    return system
 
+
+def render_user_prompt(task: workflow.NlpTask, text: str) -> str:
+    """Fills in a task's user prompt template for one note."""
     user = task.user_prompt or "%CLINICAL-NOTE%"
-    user = user.replace("%CLINICAL-NOTE%", text)
-
-    return system, user
+    return user.replace("%CLINICAL-NOTE%", text)
 
 
 ### Internal driver API to help manage the process
@@ -239,6 +245,8 @@ class NlpNotePool:
         self._config = nlp_config
         self._db = db
         self._tables = tables
+        # task_name -> rendered system prompt, which is the same for every note
+        self._system_prompts = {name: render_system_prompt(task) for name, task in tables.items()}
 
         self._notes: dict[str, list[dict]] = {}  # task_name -> list of output rows
         self.got_response: dict[str, int] = {}  # task_name -> count of successful responses
@@ -397,10 +405,9 @@ class NlpNotePool:
         return f"{self._config.target}__{task_name}_v{task.version}_{self._model_client.model_id}"
 
     def _make_prompt(self, task_name: str, task: workflow.NlpTask, text: str) -> providers.Prompt:
-        system, user = render_prompt(task, text)
         return providers.Prompt(
-            system=system,
-            user=user,
+            system=self._system_prompts[task_name],
+            user=render_user_prompt(task, text),
             schema=task.response_schema,
             cache_dir=self._cache_dir(),
             cache_namespace=self._cache_namespace(task_name, task),
