@@ -11,7 +11,7 @@ from unittest import mock
 import rich.console
 
 from cumulus_library import note_utils
-from cumulus_library.builders.nlp import models, providers, run_stats, summary
+from cumulus_library.builders.nlp import models, providers, run_stats, summary, workflow
 from tests import nlp_utils
 from tests.nlp_utils import add_doc
 
@@ -34,25 +34,32 @@ def render(func, *args, **kwargs) -> str:
     return nlp_utils.strip_trailing_whitespace(output.getvalue())
 
 
-def config_rows(config: note_utils.NlpConfig, names: list[str]) -> dict[str, str]:
-    """Prints a config table and parses it back into {setting: value}."""
+def boxed_rows(func, *args) -> list[list[str]]:
+    """Prints a boxed table and parses it back into rows of cells, header first."""
     # A wide console, so that no value gets folded across lines
     with mock.patch.dict("os.environ", {"COLUMNS": "200"}):
         with mock.patch("rich.get_console", return_value=rich.console.Console()):
-            output = render(summary.print_config, config, names=names)
-    assert "NLP configuration" in output
-    lines = [line.strip("│ ").split("│") for line in output.splitlines() if line[:1] == "│"]
-    return {key.strip(): value.strip() for key, value in lines}
+            output = render(func, *args)
+    lines = [line.replace("┃", "│") for line in output.splitlines()]
+    return [
+        [cell.strip() for cell in line.strip("│").split("│")] for line in lines if line[:1] == "│"
+    ]
+
+
+def config_rows(config: note_utils.NlpConfig) -> dict[str, str]:
+    """Prints a config table and parses it back into {setting: value}."""
+    header, *rows = boxed_rows(summary.print_config, config)
+    assert header == ["Setting", "Value"]
+    return dict(rows)
 
 
 def test_config_shows_defaults():
     """Defaults are listed too, and settings for other providers aren't."""
     config = note_utils.NlpConfig({"nlp_model": "gpt-oss-120b"})
 
-    assert config_rows(config, ["age", "favorite_sushi"]) == {
+    assert config_rows(config) == {
         "Model": "gpt-oss-120b",
         "Provider": "local",
-        "Tables": "age, favorite_sushi",
         "Chunksize": "100,000",
         "Concurrency": "1",
         "Batch mode": "no",
@@ -63,11 +70,11 @@ def test_config_shows_defaults():
 
 def test_config_shows_azure_settings():
     args = {"nlp_model": "gpt4o", "nlp_provider": "azure"}
-    rows = config_rows(note_utils.NlpConfig(args), ["age"])
+    rows = config_rows(note_utils.NlpConfig(args))
     assert rows["Azure deployments"] == "(model name)"
 
     args["azure_deployments"] = ["east", "west"]
-    rows = config_rows(note_utils.NlpConfig(args), ["age"])
+    rows = config_rows(note_utils.NlpConfig(args))
     assert rows["Azure deployments"] == "east, west"
     assert rows["Concurrency"] == "2"  # resolved from the deployments
 
@@ -79,9 +86,9 @@ def test_config_shows_bedrock_batch_settings():
         "bedrock_batch_s3_uri": nlp_utils.BEDROCK_BATCH_S3_URI,
         "bedrock_batch_role": nlp_utils.BEDROCK_BATCH_ROLE,
     }
-    assert "Bedrock batch role" not in config_rows(note_utils.NlpConfig(args), ["age"])
+    assert "Bedrock batch role" not in config_rows(note_utils.NlpConfig(args))
 
-    rows = config_rows(note_utils.NlpConfig({**args, "batch_nlp": True}), ["age"])
+    rows = config_rows(note_utils.NlpConfig({**args, "batch_nlp": True}))
     assert rows["Batch mode"] == "yes"
     assert rows["Bedrock batch S3 URI"] == nlp_utils.BEDROCK_BATCH_S3_URI
     assert rows["Bedrock batch role"] == nlp_utils.BEDROCK_BATCH_ROLE
@@ -100,7 +107,7 @@ def test_config_escapes_markup_and_hides_secrets():
     )
     config.salt = nlp_utils.SALT_BYTES
 
-    rows = config_rows(config, ["age"])
+    rows = config_rows(config)
 
     assert rows["Chunksize"] == "13"
     assert rows["Clean previous results"] == "yes"
@@ -109,6 +116,64 @@ def test_config_escapes_markup_and_hides_secrets():
     assert "hunter2" not in str(rows)
     assert str(nlp_utils.SALT_BYTES) not in str(rows)
     assert nlp_utils.SALT_STR not in str(rows)
+
+
+def test_tasks_show_their_own_filters():
+    tasks = {
+        "age": workflow.NlpTask(version=2, select_by_table="study__age_notes"),
+        "sushi": workflow.NlpTask(
+            select_by_word=["tuna", "eel", "roe"],
+            reject_by_regex=["[a-z]+fish", "b", "c", "d", "e"],
+        ),
+    }
+
+    # Filters that no task uses (select by regex, reject by word) don't get a column
+    assert boxed_rows(summary.print_tasks, tasks) == [
+        ["Task", "Version", "Select by table", "Select by word", "Reject by regex"],
+        ["age", "2", "study__age_notes", "-", "-"],
+        ["sushi", "0", "-", "tuna, eel, roe", "[a-z]+fish, b, c (+2 more)"],
+    ]
+
+
+def test_tasks_without_filters():
+    assert boxed_rows(summary.print_tasks, {"age": workflow.NlpTask()}) == [
+        ["Task", "Version"],
+        ["age", "0"],
+    ]
+
+
+@mock.patch("openai.OpenAI")
+def test_config_prints_once_but_tasks_print_per_workflow(mock_client, tmp_path, mock_db_config):
+    """Tasks are printed as resolved: from [shared], their own value, or --select-by-table."""
+    with open(f"{tmp_path}/doc.ndjson", "w", encoding="utf8") as f:
+        add_doc("1", "hello", f)
+    mock_db_config.db.cursor().execute("CREATE TABLE mine AS SELECT 'x' AS documentreference_id")
+    mock_db_config.db.cursor().execute("CREATE TABLE ours AS SELECT 'x' AS documentreference_id")
+    workflow_path = nlp_utils.make_workflow(
+        tmp_path,
+        {"own": {"select_by_table": "mine"}, "fallback": {}},
+        shared={"select_by_table": "ours"},
+    )
+    config = nlp_utils.MockModel(mock_client).nlp_config()
+
+    def run() -> str:
+        _, output = nlp_utils.run_workflow(
+            workflow_path,
+            mock_db_config,
+            notes=note_utils.NoteSource([tmp_path]),
+            nlp_config=config,
+        )
+        return output
+
+    first = run()
+    assert first.index("NLP configuration") < first.index("NLP tasks")
+    assert re.search(r"│ own +│ +0 │ mine +│", first)
+    assert re.search(r"│ fallback +│ +0 │ ours +│", first)
+
+    config.select_by_table = "ours"
+    second = run()
+    assert "NLP configuration" not in second
+    assert re.search(r"│ own +│ +0 │ ours +│", second)
 
 
 def test_note_stats_rows_per_table():

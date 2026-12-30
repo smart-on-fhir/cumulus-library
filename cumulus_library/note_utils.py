@@ -148,6 +148,8 @@ class NlpConfig:
         self.phi_dir = args.get("etl_phi_dir")
         self.target = args.get("target")
         self.show_stats = args.get("nlp_stats")
+        # Whether these settings have been printed yet, so a run only prints them once
+        self.printed = False
 
         # <DevModeFlags>
         # Dev mode (--dev) unlocks study-development flags that aren't useful when simply
