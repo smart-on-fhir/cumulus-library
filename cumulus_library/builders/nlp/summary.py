@@ -1,15 +1,62 @@
 """
-Console summary of an NLP run, printed once the pass over the notes is done.
+Console summary of an NLP run: its config, printed up front, and its stats, printed once the
+pass over the notes is done.
 
-This is the console counterpart of tracking.py: both read the same NlpStats, one for a person
-watching the build and one for MLflow. Nothing here touches the builder or the database, so it
-can be tested by handing it an NlpStats directly.
+This is the console counterpart of tracking.py: both read the same NlpConfig and NlpStats, one
+for a person watching the build and one for MLflow. Nothing here touches the builder or the
+database, so it can be tested by handing it a config or stats directly.
 """
 
 import rich
+import rich.markup
 import rich.table
 
+from cumulus_library import note_utils
 from cumulus_library.builders.nlp import models, providers, run_stats
+
+
+def print_config(config: note_utils.NlpConfig, *, names: list[str]) -> None:
+    """Prints the settings this run resolved to, including defaults, so logs record them.
+
+    Rows are listed by hand rather than read off the config, so that sensitive values (like the
+    PHI salt, or an MLflow URI with credentials in it) can't end up in the logs by accident.
+
+    :param names: the names of the tables that will be built
+    """
+    rows = [
+        ("Model", config.model),
+        ("Provider", config.provider),
+        ("Tables", ", ".join(names)),
+        ("Chunksize", f"{config.chunksize:,}"),
+        ("Concurrency", f"{config.concurrency:,}"),
+        ("Batch mode", _yes_no(config.use_batching)),
+        ("Clean previous results", _yes_no(config.clean)),
+        ("PHI dir", config.phi_dir),
+    ]
+    # These only mean something for some runs, so leave them out of the others
+    if config.provider == "azure":
+        deployments = ", ".join(config.azure_deployments) or "(model name)"
+        rows.append(("Azure deployments", deployments))
+    if config.provider == "bedrock" and config.use_batching:
+        rows.append(("Bedrock batch S3 URI", config.bedrock_batch_s3_uri))
+        rows.append(("Bedrock batch role", config.bedrock_batch_role))
+    if config.select_by_table is not None:
+        rows.append(("Select by table override", config.select_by_table))
+
+    table = rich.table.Table(title="NLP configuration")
+    table.add_column("Setting", style="green")
+    # Fold long paths and ARNs, rather than cutting them off
+    table.add_column("Value", style="cyan", overflow="fold")
+    for label, value in rows:
+        table.add_row(label, rich.markup.escape(str(value or "(not set)")))
+    rich.get_console().print(table)
+
+
+def _yes_no(value: bool) -> str:
+    """
+    Dead-simple helper to turn a boolean into a yes/no string for the config table.
+    """
+    return "yes" if value else "no"
 
 
 def print_summary(stats: run_stats.NlpStats, *, names: list[str]) -> None:

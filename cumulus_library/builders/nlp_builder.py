@@ -171,6 +171,7 @@ class NlpBuilder(cumulus_library.BaseTableBuilder):
             rich.print(f"[yellow]NLP model deprecation notice[/yellow]: {notice}")
 
     def _run_nlp(self, config: cumulus_library.StudyConfig) -> None:
+        summary.print_config(self._nlp_config, names=list(self._tables_to_build))
         self._warn_if_model_deprecated()
 
         # Add some extra checks if we are writing to a database like Athena that does not hold PHI

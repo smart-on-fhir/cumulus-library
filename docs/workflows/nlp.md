@@ -207,6 +207,9 @@ You can pass these to Cumulus Library when building a study and any NLP workflow
 - `--clean-nlp`: if set, previous NLP results for the workflow will be deleted first
 - `--no-nlp-stats`: if set, note and token stats will not be printed to the console
 
+Each NLP workflow starts by printing a table of the settings it is using, including any defaults
+(like the chunksize), so that your logs record how a run was configured.
+
 #### Environment Variables
 
 | Variable | Used for |
