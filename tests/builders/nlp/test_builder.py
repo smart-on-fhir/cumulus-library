@@ -669,6 +669,8 @@ def test_disabling_stats(mock_client, tmp_path, mock_db_config, note_source):
     assert builder.stats.got_response[0] == 1
     assert "Notes processed:" not in output
     assert "Token usage:" not in output
+    # The config is about how the run was set up, not a stat, so it still prints (and goes first)
+    assert output.index("NLP configuration") < output.index("Running NLP...")
 
 
 @mock.patch("openai.OpenAI")
