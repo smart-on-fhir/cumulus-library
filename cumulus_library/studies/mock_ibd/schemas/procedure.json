@@ -1,0 +1,307 @@
+{
+  "$defs": {
+    "Assertion": {
+      "enum": [
+        "AFFIRMED",
+        "NEGATED",
+        "POSSIBLE",
+        "HYPOTHETICAL"
+      ],
+      "title": "Assertion",
+      "type": "string"
+    },
+    "AssertionMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "assertion": {
+          "$ref": "#/$defs/Assertion",
+          "description": "AFFIRMED: happened, is present, was given or done (use for plain statements); NEGATED: denied, ruled out, never taken, not done; POSSIBLE: suspected, probable, rule-out pending, 'concern for'; HYPOTHETICAL: planned, recommended, considered, or conditional ('if flares, start X')."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans",
+        "assertion"
+      ],
+      "title": "AssertionMention",
+      "type": "object"
+    },
+    "CareSetting": {
+      "enum": [
+        "HERE",
+        "ELSEWHERE",
+        "NOT_MENTIONED"
+      ],
+      "title": "CareSetting",
+      "type": "string"
+    },
+    "CareSettingMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "care_setting": {
+          "$ref": "#/$defs/CareSetting",
+          "default": "NOT_MENTIONED",
+          "description": "Where the care happened. HERE: the institution that wrote this note; ELSEWHERE: outside hospital, prior provider, another country; NOT_MENTIONED: not stated."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "CareSettingMention",
+      "type": "object"
+    },
+    "EventDateMention": {
+      "description": "Spans quote the date or time expression, including relative ones ('2 weeks ago').",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "event_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date as precisely as stated: YYYY, YYYY-MM or YYYY-MM-DD. Null when the note gives no calendar date. Do not calculate dates from relative expressions or ages.",
+          "title": "Event Date"
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "EventDateMention",
+      "type": "object"
+    },
+    "Experiencer": {
+      "enum": [
+        "PATIENT",
+        "FAMILY",
+        "OTHER"
+      ],
+      "title": "Experiencer",
+      "type": "string"
+    },
+    "ExperiencerMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "experiencer": {
+          "$ref": "#/$defs/Experiencer",
+          "default": "PATIENT",
+          "description": "Who the event is about. PATIENT unless stated otherwise."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "ExperiencerMention",
+      "type": "object"
+    },
+    "FindingMention": {
+      "description": "The key result of the procedure.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "FindingMention",
+      "type": "object"
+    },
+    "IbdProcedure": {
+      "enum": [
+        "COLECTOMY",
+        "BOWEL_RESECTION",
+        "STRICTUROPLASTY",
+        "OSTOMY_OR_FECAL_DIVERSION",
+        "PERIANAL_CROHNS_SURGERY",
+        "ENDOSCOPY",
+        "NON_QUALIFYING_SURGERY",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "IbdProcedure",
+      "type": "string"
+    },
+    "IbdProcedureConcept": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "concept": {
+          "$ref": "#/$defs/IbdProcedure",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "COLECTOMY: colectomy, proctocolectomy, or IPAA / J-pouch at any stage; BOWEL_RESECTION: ileocecectomy, ileocolic resection, or small bowel resection; STRICTUROPLASTY: strictureplasty (any technique); OSTOMY_OR_FECAL_DIVERSION: diverting ostomy, new ileostomy, colostomy, fecal diversion, or ostomy revision; PERIANAL_CROHNS_SURGERY: seton, perianal fistula surgery, or perianal abscess drainage in Crohn's disease; ENDOSCOPY: colonoscopy, sigmoidoscopy, upper endoscopy, or capsule endoscopy, with or without biopsy; NON_QUALIFYING_SURGERY: ostomy reversal, or surgery unrelated to IBD such as appendectomy; NONE_OF_THE_ABOVE: not a surgery or endoscopy."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "IbdProcedureConcept",
+      "type": "object"
+    },
+    "IbdProcedureEvent": {
+      "description": "A surgery or endoscopy. AFFIRMED means it was done, HYPOTHETICAL that it's planned.",
+      "properties": {
+        "concept": {
+          "$ref": "#/$defs/IbdProcedureConcept"
+        },
+        "assertion": {
+          "$ref": "#/$defs/AssertionMention"
+        },
+        "experiencer": {
+          "$ref": "#/$defs/ExperiencerMention"
+        },
+        "time_relation": {
+          "$ref": "#/$defs/TimeRelationMention"
+        },
+        "event_date": {
+          "$ref": "#/$defs/EventDateMention"
+        },
+        "care_setting": {
+          "$ref": "#/$defs/CareSettingMention"
+        },
+        "finding": {
+          "$ref": "#/$defs/FindingMention"
+        }
+      },
+      "required": [
+        "concept",
+        "assertion",
+        "experiencer",
+        "time_relation",
+        "event_date",
+        "care_setting",
+        "finding"
+      ],
+      "title": "IbdProcedureEvent",
+      "type": "object"
+    },
+    "TimeRelation": {
+      "enum": [
+        "BEFORE",
+        "OVERLAP",
+        "AFTER",
+        "NOT_MENTIONED"
+      ],
+      "title": "TimeRelation",
+      "type": "string"
+    },
+    "TimeRelationMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "time_relation": {
+          "$ref": "#/$defs/TimeRelation",
+          "default": "NOT_MENTIONED",
+          "description": "When the event happens relative to this note. BEFORE: history, prior course, past procedure; OVERLAP: current, ongoing, or at this visit; AFTER: scheduled or planned; NOT_MENTIONED: unclear."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "TimeRelationMention",
+      "type": "object"
+    }
+  },
+  "description": "Every distinct surgery or endoscopy in the note.",
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/IbdProcedureEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "title": "IbdProcedureAnnotation",
+  "type": "object"
+}

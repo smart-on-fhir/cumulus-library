@@ -1,0 +1,24 @@
+# An experiment in using the generic clinical event atoms (cumulus_library.builders.nlp) for IBD.
+# The cohort is sampled from the IBD study's tables, so build the `ibd` study (at least through its
+# `sample` stage) in the same database first. See README.md.
+
+study_prefix = "mock_ibd"
+
+[[stages.nlp]]
+label = "selecting cohort"
+files = [
+    "select_cohort.sql",
+]
+
+[[stages.nlp]]
+label = "NLP"
+files = [
+    "nlp.workflow",
+]
+
+[[stages.nlp]]
+label = "flattening NLP results"
+files = [
+    "wide.workflow",
+    "highlights.workflow",
+]

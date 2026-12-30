@@ -6,6 +6,7 @@ Import these from this package (`from cumulus_library.builders.nlp import SpanAu
 rather than from the submodules they happen to be defined in.
 """
 
+from cumulus_library.builders.nlp import clinical_events
 from cumulus_library.builders.nlp.base_flatten_utils import (
     FILTER_KINDS,
     FILTER_SENTINELS,
@@ -46,6 +47,7 @@ __all__ = [
     "FilterKind",
     "JoinKind",
     "SpanAugmentedMention",
+    "clinical_events",
     "render_json_schema",
     "render_model_summary",
     "stale_artifacts",

@@ -1,0 +1,460 @@
+{
+  "$defs": {
+    "Assertion": {
+      "enum": [
+        "AFFIRMED",
+        "NEGATED",
+        "POSSIBLE",
+        "HYPOTHETICAL"
+      ],
+      "title": "Assertion",
+      "type": "string"
+    },
+    "AssertionMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "assertion": {
+          "$ref": "#/$defs/Assertion",
+          "description": "AFFIRMED: happened, is present, was given or done (use for plain statements); NEGATED: denied, ruled out, never taken, not done; POSSIBLE: suspected, probable, rule-out pending, 'concern for'; HYPOTHETICAL: planned, recommended, considered, or conditional ('if flares, start X')."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans",
+        "assertion"
+      ],
+      "title": "AssertionMention",
+      "type": "object"
+    },
+    "CareSetting": {
+      "enum": [
+        "HERE",
+        "ELSEWHERE",
+        "NOT_MENTIONED"
+      ],
+      "title": "CareSetting",
+      "type": "string"
+    },
+    "CareSettingMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "care_setting": {
+          "$ref": "#/$defs/CareSetting",
+          "default": "NOT_MENTIONED",
+          "description": "Where the care happened. HERE: the institution that wrote this note; ELSEWHERE: outside hospital, prior provider, another country; NOT_MENTIONED: not stated."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "CareSettingMention",
+      "type": "object"
+    },
+    "ChangeReason": {
+      "enum": [
+        "INEFFECTIVE",
+        "ADVERSE_EVENT",
+        "COMPLETED",
+        "REMISSION",
+        "ACCESS",
+        "PATIENT_CHOICE",
+        "OTHER",
+        "NOT_MENTIONED"
+      ],
+      "title": "ChangeReason",
+      "type": "string"
+    },
+    "ChangeReasonMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "change_reason": {
+          "$ref": "#/$defs/ChangeReason",
+          "default": "NOT_MENTIONED",
+          "description": "The reason that the note gives for the action. INEFFECTIVE: non-response, loss of response, or 'failed'; ADVERSE_EVENT: toxicity, intolerance, reaction, or allergy; COMPLETED: planned course or taper finished; REMISSION: stopped or reduced because the disease is quiet; ACCESS: insurance, cost, or supply; PATIENT_CHOICE: preference or adherence; OTHER: any other stated reason; NOT_MENTIONED: no reason given."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "ChangeReasonMention",
+      "type": "object"
+    },
+    "DoseMention": {
+      "description": "The dose, route and frequency.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "DoseMention",
+      "type": "object"
+    },
+    "EventDateMention": {
+      "description": "Spans quote the date or time expression, including relative ones ('2 weeks ago').",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "event_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date as precisely as stated: YYYY, YYYY-MM or YYYY-MM-DD. Null when the note gives no calendar date. Do not calculate dates from relative expressions or ages.",
+          "title": "Event Date"
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "EventDateMention",
+      "type": "object"
+    },
+    "Experiencer": {
+      "enum": [
+        "PATIENT",
+        "FAMILY",
+        "OTHER"
+      ],
+      "title": "Experiencer",
+      "type": "string"
+    },
+    "ExperiencerMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "experiencer": {
+          "$ref": "#/$defs/Experiencer",
+          "default": "PATIENT",
+          "description": "Who the event is about. PATIENT unless stated otherwise."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "ExperiencerMention",
+      "type": "object"
+    },
+    "IbdAdverseEvent": {
+      "enum": [
+        "INFECTION",
+        "INFUSION_OR_INJECTION_REACTION",
+        "MALIGNANCY",
+        "HEPATIC_OR_PANCREATIC",
+        "CYTOPENIA",
+        "CORTICOSTEROID_TOXICITY",
+        "CARDIOVASCULAR_OR_THROMBOTIC",
+        "OTHER_TREATMENT_LIMITING",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "IbdAdverseEvent",
+      "type": "string"
+    },
+    "IbdAdverseEventMention": {
+      "description": "An adverse event that the note attributes to this drug, and that limited treatment.",
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "adverse_event": {
+          "$ref": "#/$defs/IbdAdverseEvent",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "INFECTION: serious or opportunistic infection; INFUSION_OR_INJECTION_REACTION: infusion or injection-site reaction, hypersensitivity, anaphylaxis, serum sickness; MALIGNANCY: any cancer; HEPATIC_OR_PANCREATIC: elevated liver enzymes, hepatitis, pancreatitis; CYTOPENIA: leukopenia, neutropenia, anemia, thrombocytopenia; CORTICOSTEROID_TOXICITY: Cushingoid features, growth suppression, low bone density, mood or metabolic effects; CARDIOVASCULAR_OR_THROMBOTIC: MACE, VTE, DVT, PE; OTHER_TREATMENT_LIMITING: any other drug-attributed event that limited treatment; NONE_OF_THE_ABOVE: no such event."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "IbdAdverseEventMention",
+      "type": "object"
+    },
+    "IbdDrugClass": {
+      "enum": [
+        "ANTI_TNF",
+        "ANTI_INTERLEUKIN",
+        "ANTI_INTEGRIN",
+        "AMINOSALICYLATE",
+        "CORTICOSTEROID",
+        "IMMUNOMODULATOR",
+        "JAK_INHIBITOR",
+        "S1P_MODULATOR",
+        "EXCLUSIVE_ENTERAL_NUTRITION",
+        "NONE_OF_THE_ABOVE"
+      ],
+      "title": "IbdDrugClass",
+      "type": "string"
+    },
+    "IbdMedicationConcept": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "drug_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Drug name only, as written. Null when the note names only a drug class.",
+          "title": "Drug Name"
+        },
+        "concept": {
+          "$ref": "#/$defs/IbdDrugClass",
+          "default": "NONE_OF_THE_ABOVE",
+          "description": "Pharmacologic class. ANTI_TNF: infliximab/Remicade and biosimilars (Inflectra, Renflexis, Avsola), Zymfentra, adalimumab/Humira and biosimilars (Hyrimoz, Hadlima, Cyltezo, Yusimry, Amjevita), golimumab/Simponi, certolizumab/Cimzia; ANTI_INTERLEUKIN: ustekinumab/Stelara and biosimilars (Starjemza), risankizumab/Skyrizi, mirikizumab/Omvoh, guselkumab/Tremfya; ANTI_INTEGRIN: vedolizumab/Entyvio, natalizumab/Tysabri; AMINOSALICYLATE: mesalamine/5-ASA (Pentasa, Lialda, Apriso, Asacol, Delzicol, Rowasa, Canasa), sulfasalazine, balsalazide, olsalazine; CORTICOSTEROID: prednisone, prednisolone/Orapred, methylprednisolone/Solu-Medrol, hydrocortisone/Solu-Cortef, dexamethasone, budesonide; IMMUNOMODULATOR: azathioprine/Imuran, mercaptopurine/6-MP, thioguanine, methotrexate, tacrolimus, cyclosporine; JAK_INHIBITOR: tofacitinib/Xeljanz, upadacitinib/Rinvoq, filgotinib/Jyseleca; S1P_MODULATOR: ozanimod/Zeposia, etrasimod/Velsipity; EXCLUSIVE_ENTERAL_NUTRITION: complete liquid formula as the SOLE nutrition to induce Crohn remission ('EEN', 'formula only'), not supplements or partial feeds; NONE_OF_THE_ABOVE: any other drug, or one of these given for something other than IBD (such as methotrexate for arthritis)."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "IbdMedicationConcept",
+      "type": "object"
+    },
+    "IbdMedicationEvent": {
+      "description": "One action on one IBD drug. event_date is the date of that action.",
+      "properties": {
+        "concept": {
+          "$ref": "#/$defs/IbdMedicationConcept"
+        },
+        "assertion": {
+          "$ref": "#/$defs/AssertionMention"
+        },
+        "experiencer": {
+          "$ref": "#/$defs/ExperiencerMention"
+        },
+        "time_relation": {
+          "$ref": "#/$defs/TimeRelationMention"
+        },
+        "event_date": {
+          "$ref": "#/$defs/EventDateMention"
+        },
+        "care_setting": {
+          "$ref": "#/$defs/CareSettingMention"
+        },
+        "medication_action": {
+          "$ref": "#/$defs/MedicationActionMention"
+        },
+        "change_reason": {
+          "$ref": "#/$defs/ChangeReasonMention"
+        },
+        "adverse_event": {
+          "$ref": "#/$defs/IbdAdverseEventMention"
+        },
+        "dose": {
+          "$ref": "#/$defs/DoseMention"
+        }
+      },
+      "required": [
+        "concept",
+        "assertion",
+        "experiencer",
+        "time_relation",
+        "event_date",
+        "care_setting",
+        "medication_action",
+        "change_reason",
+        "adverse_event",
+        "dose"
+      ],
+      "title": "IbdMedicationEvent",
+      "type": "object"
+    },
+    "MedicationAction": {
+      "enum": [
+        "START",
+        "STOP",
+        "CONTINUE",
+        "DOSE_CHANGE",
+        "HOLD",
+        "MENTION"
+      ],
+      "title": "MedicationAction",
+      "type": "string"
+    },
+    "MedicationActionMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "medication_action": {
+          "$ref": "#/$defs/MedicationAction",
+          "description": "START: first dose, or a restart; STOP: ended, discontinued, or replaced by another drug; CONTINUE: ongoing with no change, including a switch to a biosimilar; DOSE_CHANGE: dose or interval changed, including a taper in progress; HOLD: paused temporarily; MENTION: named with no action, such as an entry in a medication list."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans",
+        "medication_action"
+      ],
+      "title": "MedicationActionMention",
+      "type": "object"
+    },
+    "TimeRelation": {
+      "enum": [
+        "BEFORE",
+        "OVERLAP",
+        "AFTER",
+        "NOT_MENTIONED"
+      ],
+      "title": "TimeRelation",
+      "type": "string"
+    },
+    "TimeRelationMention": {
+      "properties": {
+        "has_mention": {
+          "description": "Indicates whether the concept was mentioned in the text.",
+          "title": "Has Mention",
+          "type": "boolean"
+        },
+        "spans": {
+          "description": "The verbatim text where this concept was mentioned.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "time_relation": {
+          "$ref": "#/$defs/TimeRelation",
+          "default": "NOT_MENTIONED",
+          "description": "When the event happens relative to this note. BEFORE: history, prior course, past procedure; OVERLAP: current, ongoing, or at this visit; AFTER: scheduled or planned; NOT_MENTIONED: unclear."
+        }
+      },
+      "required": [
+        "has_mention",
+        "spans"
+      ],
+      "title": "TimeRelationMention",
+      "type": "object"
+    }
+  },
+  "description": "Every distinct action on an IBD drug in the note. A drug that was started and later stopped is\ntwo events. Leave out drugs that aren't for IBD.",
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/IbdMedicationEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "title": "IbdMedicationAnnotation",
+  "type": "object"
+}

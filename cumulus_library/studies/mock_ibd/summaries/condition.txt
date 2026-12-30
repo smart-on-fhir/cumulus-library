@@ -1,0 +1,91 @@
+model = "IbdConditionAnnotation"
+events: A (possibly empty) list of IbdConditionEvent instances, which contain:
+    concept:
+        concept = IbdCondition (Choice Value)
+            # CD: Crohn's disease, Crohn colitis, or regional enteritis; UC: ulcerative colitis, ulcerative proctitis, or ulcerative pancolitis; IBDU: IBD-unclassified, IBD-U, or indeterminate colitis; IBD_NOS: IBD with no subtype given, such as 'follow-up for IBD'; NONE_OF_THE_ABOVE: not IBD.
+            # Possible Values:
+            #   - CD
+            #   - UC
+            #   - IBDU
+            #   - IBD_NOS
+            #   - NONE_OF_THE_ABOVE
+
+
+    assertion:
+        assertion = Assertion (Choice Value)
+            # AFFIRMED: happened, is present, was given or done (use for plain statements); NEGATED: denied, ruled out, never taken, not done; POSSIBLE: suspected, probable, rule-out pending, 'concern for'; HYPOTHETICAL: planned, recommended, considered, or conditional ('if flares, start X').
+            # Possible Values:
+            #   - AFFIRMED
+            #   - NEGATED
+            #   - POSSIBLE
+            #   - HYPOTHETICAL
+
+
+    experiencer:
+        experiencer = Experiencer (Choice Value)
+            # Who the event is about. PATIENT unless stated otherwise.
+            # Possible Values:
+            #   - PATIENT
+            #   - FAMILY
+            #   - OTHER
+
+
+    time_relation:
+        time_relation = TimeRelation (Choice Value)
+            # When the event happens relative to this note. BEFORE: history, prior course, past procedure; OVERLAP: current, ongoing, or at this visit; AFTER: scheduled or planned; NOT_MENTIONED: unclear.
+            # Possible Values:
+            #   - BEFORE
+            #   - OVERLAP
+            #   - AFTER
+            #   - NOT_MENTIONED
+
+
+    event_date:
+        event_date = Optional mention of [Plaintext string]
+            # Date as precisely as stated: YYYY, YYYY-MM or YYYY-MM-DD. Null when the note gives no calendar date. Do not calculate dates from relative expressions or ages.
+
+
+    care_setting:
+        care_setting = CareSetting (Choice Value)
+            # Where the care happened. HERE: the institution that wrote this note; ELSEWHERE: outside hospital, prior provider, another country; NOT_MENTIONED: not stated.
+            # Possible Values:
+            #   - HERE
+            #   - ELSEWHERE
+            #   - NOT_MENTIONED
+
+
+    clinical_status:
+        clinical_status = ClinicalStatus (Choice Value)
+            # ACTIVE: active, flaring, or inflamed; REMISSION: remission, quiescent, or inactive; RESOLVED: no longer has the condition; NOT_MENTIONED: status not stated.
+            # Possible Values:
+            #   - ACTIVE
+            #   - REMISSION
+            #   - RESOLVED
+            #   - NOT_MENTIONED
+
+
+    severity:
+        severity = Severity (Choice Value)
+            # Severity as the clinician words it. For a range, use the upper end ('moderate to severe' is SEVERE). Do not infer it from treatment. NONE: explicitly none; NOT_MENTIONED: no severity stated.
+            # Possible Values:
+            #   - NONE
+            #   - MILD
+            #   - MODERATE
+            #   - SEVERE
+            #   - NOT_MENTIONED
+
+
+    diagnostic_basis:
+        diagnostic_basis = DiagnosticBasis (Choice Value)
+            # The evidence that the note says established the condition.
+            # Possible Values:
+            #   - CLINICAL
+            #   - IMAGING
+            #   - ENDOSCOPY
+            #   - PATHOLOGY
+            #   - GENETIC
+            #   - LAB
+            #   - NOT_MENTIONED
+
+
+

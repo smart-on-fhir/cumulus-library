@@ -14,6 +14,7 @@
         "ibd": "cumulus_library_ibd_cds",
         "irae": "cumulus_library_kidney_transplant",
         "loinc": "cumulus_library_loinc",
+        "mock_ibd": null,
         "opioid": "cumulus_library_opioid",
         "rxnorm": "cumulus_library_rxnorm",
         "suicide_los": "cumulus_library_suicidality_los",
