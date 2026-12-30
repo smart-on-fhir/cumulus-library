@@ -90,10 +90,13 @@ def print_tasks(tasks: dict[str, workflow.NlpTask]) -> None:
     rich.get_console().print(table)
 
 
-def _clip_list(values: list[str] | None = []) -> str:
+def _clip_list(values: list[str] | None) -> str:
     """
     Joins a filter's values, only counting the ones past MAX_FILTER_VALUES.
     """
+    # If the list is None, treat it as empty; missing filters are a provided None arg, not
+    # the absence of an arg and need to be list-coerced accordingly.
+    values = values or []
     text = ", ".join(values[:MAX_FILTER_VALUES])
     # Add a little clip summary if we have other values
     if len(values) > MAX_FILTER_VALUES:
